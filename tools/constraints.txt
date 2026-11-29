@@ -1,0 +1,4 @@
+# Versions the shared RLBotGUI Python must keep, so installing one bot's packages can't break another.
+torch==2.0.1+cpu      # Nexto, Necto, Seer, Element... (Nexto pins this exact build)
+numpy==1.26.4         # Nexto pins this; numba 0.60 also needs numpy < 2.1
+numba==0.60.*         # Kamael family (Aries, Kamael, Nebulous, Rapha, St. Peter, Wyrm) pins 0.60

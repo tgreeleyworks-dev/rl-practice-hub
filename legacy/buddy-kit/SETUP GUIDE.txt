@@ -1,0 +1,71 @@
+ROCKET LEAGUE LAN + BOTS  -  SETUP FOR THE PERSON JOINING
+==========================================================
+
+You'll join a LAN match that I host on my PC. The bots (Nexto, Necto, Rain, Seer...)
+all run on my side - you don't need RLBot or anything bot-related.
+
+What you need: Windows, Rocket League (Steam or Epic), and BakkesMod (you already have it).
+This kit adds the rest: Radmin VPN (a free private network between our PCs) and Rocket Plugin
+(the BakkesMod plugin that joins LAN matches).
+
+
+ONE-TIME SETUP  (about 5 minutes)
+---------------------------------
+1. Unzip this folder somewhere you'll keep it, e.g. Documents\Rocket League LAN.
+   (Don't run it from inside the zip.)
+
+2. Double-click  "1 - Setup (run once).cmd"
+   - Installs Radmin VPN (Windows may ask "Allow changes?" - click Yes)
+   - Installs Rocket Plugin into BakkesMod
+   - Adds a "Rocket League LAN" shortcut to your Desktop
+   If Windows shows "Windows protected your PC", click "More info" -> "Run anyway".
+
+3. Open Radmin VPN -> Network -> Join network, and enter the network name and password
+   I send you. You should see my PC in the list with a green dot.
+
+
+EVERY TIME WE PLAY
+------------------
+1. Make sure Radmin VPN is open and connected to my network.
+
+2. Double-click the  "Rocket League LAN"  shortcut on your Desktop
+   (or "2 - Play.cmd" in this folder).
+   It starts Rocket League WITHOUT anti-cheat - that's required for BakkesMod and LAN play.
+   If Rocket League is already open, it offers to restart it the right way.
+
+   EPIC players: the game opens once through Epic, closes after a few seconds, and opens
+   again. That's expected - the first launch is only used to sign you in. Stay signed in to
+   the Epic Games Launcher, and wait for the second launch.
+
+   ! Don't start Rocket League the normal way from Steam/Epic for this. A normal launch turns
+     on anti-cheat, BakkesMod can't load, and the Home key won't do anything.
+
+3. At the main menu (click NO if it asks to reconnect to Epic Online Services):
+   - Press HOME to open Rocket Plugin
+   - Under "Join a local game":   IP (the host's Radmin IP)    Port 7777
+     (the IP is already copied for you - paste with Ctrl+V)
+   - Click Join, then pick the team I'm not on.
+
+4. I add the bots from my side once you're in. That's it - have fun.
+
+
+IF SOMETHING GOES WRONG
+-----------------------
+* "Injection failed ... vc_redist" from BakkesMod
+    -> Rocket League was started with anti-cheat. Close it and use the shortcut.
+       Still happening? With the game open, run this in PowerShell:
+         Get-Process EasyAntiCheat_EOS
+       If it lists a process, anti-cheat is still on - tell the host. If it errors (not
+       found), anti-cheat is off and you need the Microsoft runtime:
+         https://aka.ms/vs/17/release/vc_redist.x86.exe   (then restart the PC)
+* Home key does nothing
+    -> Same cause as above. Or Rocket Plugin isn't installed: in game press F2 ->
+       Plugins -> Plugin Manager -> Install by ID -> 26.
+* Join times out / can't find the match
+    -> Check Radmin VPN shows us both online (green). I have to be hosting first.
+       If my IP changed, edit files\host.txt (first line).
+* "Not connected to Epic Online Services"
+    -> Normal without anti-cheat. Click No. LAN play doesn't need it.
+
+Online ranked/casual still needs a normal launch (with anti-cheat) - just start Rocket League
+from Steam/Epic as usual when you're not playing with the bots.

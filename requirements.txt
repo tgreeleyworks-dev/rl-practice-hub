@@ -1,0 +1,6 @@
+# The app's own Python environment (Setup.exe builds it with uv). Bots in the v5 pack are compiled programs
+# and don't use this; classic (v4) bots run on RLBotGUI's Python.
+rlbot==2.0.0b57
+psutil==7.2.2
+truststore==0.10.5
+anthropic==2.14.0

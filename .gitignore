@@ -1,0 +1,11 @@
+__pycache__/
+*.pyc
+*.zip
+build/
+dist/
+.venv/
+
+# personal: the host's VPN address and anything with network names or keys
+**/host.txt
+hub-settings.json
+lan-run/

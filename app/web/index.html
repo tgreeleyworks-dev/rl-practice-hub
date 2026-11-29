@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RL Practice Hub</title>
+<link rel="stylesheet" href="styles.css">
+<link rel="icon" href="icon.png">
+</head>
+<body>
+<aside class="side">
+  <div class="brand">
+    <div class="brand-mark">RL</div>
+    <div><div class="brand-name">Practice Hub</div><div class="brand-sub">Bots · LAN · Coaching</div></div>
+  </div>
+  <nav class="nav">
+    <button data-page="setup" id="navSetup">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3 8-8"/><path d="M20 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>Setup<span class="badge" id="setupBadge" hidden></span></button>
+    <button data-page="play" class="on">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="6 4 20 12 6 20 6 4"/></svg>Play</button>
+    <button data-page="reports">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/></svg>Coaching reports<span class="badge" id="repBadge" hidden></span></button>
+    <button data-page="library">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="7" width="16" height="12" rx="3"/><path d="M12 7V3M9 13h.01M15 13h.01"/></svg>Bot library</button>
+    <button data-page="settings">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>Settings</button>
+  </nav>
+  <div class="side-foot">
+    <div class="k">Join address</div>
+    <div class="v" id="footIp">—</div>
+    <div class="small muted" style="margin-top:6px">Port 7777 · Rocket Plugin</div>
+    <div class="small muted" style="margin-top:10px" id="footVer"></div>
+  </div>
+</aside>
+
+<main>
+  <!-- ================================================================ SETUP -->
+  <section class="page" id="page-setup">
+    <div class="head">
+      <div><h1>Setup</h1><div class="sub">Everything RL Practice Hub needs on this PC. Required steps first; the rest are optional.</div></div>
+      <button class="btn" id="btnSetupCheck">Check again</button>
+    </div>
+    <div class="callout" id="updBox" hidden></div>
+    <div class="setup-list" id="setupList"></div>
+    <div class="small muted" style="margin-top:18px; line-height:1.6">
+      Rocket League runs <b>without anti-cheat</b> when started from this app, so you can't play online ranked in that session. Restart the game normally for ranked.
+      The bots run on the host's PC only: a friend who just joins your match doesn't need any bots installed.
+    </div>
+  </section>
+
+  <!-- ================================================================ PLAY -->
+  <section class="page on" id="page-play">
+    <div class="head">
+      <div><h1>Play</h1><div class="sub">Start the game, host in Rocket Plugin, pick your opponents and their rank.</div></div>
+      <span id="recChip"></span>
+    </div>
+
+    <div class="grid g4" style="margin-bottom:16px">
+      <div class="card tile"><span class="dot" id="dRl"></span><div><div class="t">Rocket League</div><div class="d" id="tRl">Checking…</div>
+        <div class="act"><button class="btn sm primary" id="btnStartRl">Start Rocket League</button></div></div></div>
+      <div class="card tile"><span class="dot" id="dVpn"></span><div><div class="t">Radmin VPN</div><div class="d" id="tVpn">Checking…</div>
+        <div class="act"><button class="btn sm" id="btnCopyJoin">Copy join info</button><button class="btn sm" data-open="radmin">Open</button></div></div></div>
+      <div class="card tile"><span class="dot" id="dRp"></span><div><div class="t">Rocket Plugin</div><div class="d" id="tRp">Checking…</div></div></div>
+      <div class="card tile"><span class="dot" id="dBots"></span><div><div class="t">Bots</div><div class="d" id="tBots">Loading…</div>
+        <div class="act"><button class="btn sm" data-goto="setup">Setup</button></div></div></div>
+    </div>
+
+    <div class="play-grid">
+      <div class="card">
+        <div class="card-h">
+          <h2>Match setup</h2>
+          <div class="seg" id="segSet"><button data-v="v5" class="on">Human-style bots</button><button data-v="classic">Classic bots</button></div>
+        </div>
+        <div class="card-b">
+          <div class="row" style="margin-bottom:16px; gap:18px">
+            <label class="field">Game mode <span class="muted" style="font-weight:400">(match what you hosted)</span>
+              <select id="selMode"></select></label>
+            <label class="field">Map
+              <select id="selMap"></select></label>
+            <label class="field">Format
+              <div class="seg" id="segFormat"><button data-v="1">1v1</button><button data-v="2" class="on">2v2</button><button data-v="3">3v3</button></div></label>
+            <label class="field">You play
+              <div class="seg" id="segTeam"><button data-v="0" class="on blue">Blue</button><button data-v="1" class="orange">Orange</button></div></label>
+            <label class="field">Your buddy
+              <select id="selBuddy"><option value="mine">On my team</option><option value="other">On the other team</option><option value="none">Not playing</option></select></label>
+            <div class="spacer"></div>
+            <label class="field" id="rankAllWrap">Set every bot to
+              <select id="selRankAll"></select></label>
+          </div>
+          <div class="teams">
+            <div class="team blue"><div class="team-h"><span>BLUE</span><span id="blueCount"></span></div><div id="slots0"></div></div>
+            <div class="team orange"><div class="team-h"><span>ORANGE</span><span id="orangeCount"></span></div><div id="slots1"></div></div>
+          </div>
+          <div class="callout small" id="setHint" style="margin-top:14px"></div>
+          <div class="callout small bad-callout" id="crashBox" hidden></div>
+          <div class="row" style="margin-top:18px">
+            <button class="btn primary big" id="btnSpawn">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 5v14M5 12h14"/></svg>Add bots to my match</button>
+            <button class="btn big" id="btnFinish" disabled>Finish &amp; analyze</button>
+            <div class="spacer"></div>
+            <button class="btn danger" id="btnStop" disabled>Remove bots</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid">
+        <div class="card">
+          <div class="card-h"><h2>Live match</h2><span id="liveChip" class="chip">Idle</span></div>
+          <div class="card-b" id="live"><div class="empty">No match yet.<br>Host in Rocket Plugin, then add bots.</div></div>
+        </div>
+        <div class="card">
+          <div class="card-h"><h2>How to start</h2></div>
+          <div class="card-b small muted" style="line-height:1.6">
+            <b style="color:var(--text)">1.</b> Start Rocket League here (no anti-cheat).<br>
+            <b style="color:var(--text)">2.</b> In game press <b style="color:var(--text)">Home</b> → Rocket Plugin → <b style="color:var(--text)">Host</b>. Your buddy joins with your Radmin IP, port 7777.<br>
+            <b style="color:var(--text)">3.</b> Pick bots and ranks, then <b style="color:var(--text)">Add bots</b>.<br>
+            <b style="color:var(--text)">4.</b> Your coaching report is ready when the match ends.
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================================================================ REPORTS -->
+  <section class="page" id="page-reports">
+    <div class="head">
+      <div><h1>Coaching reports</h1><div class="sub">Every match you play with human-style bots is analyzed automatically.</div></div>
+      <button class="btn" data-open="reports_folder">Open folder</button>
+    </div>
+    <div id="repList" class="rep-list"></div>
+  </section>
+
+  <section class="page" id="page-report">
+    <div class="head">
+      <div><button class="btn sm" id="btnBack">← All reports</button>
+        <h1 style="margin-top:12px" id="rTitle">Report</h1><div class="sub" id="rSub"></div></div>
+      <div class="row"><button class="btn sm danger" id="btnDelRep">Delete</button></div>
+    </div>
+    <div class="tabs" id="rTabs"></div>
+    <div id="rBody"></div>
+  </section>
+
+  <!-- ================================================================ LIBRARY -->
+  <section class="page" id="page-library">
+    <div class="head">
+      <div><h1>Bot library</h1><div class="sub">Human-style bots can be set to any rank. Classic bots play at their own fixed level.</div></div>
+      <div class="row">
+        <input type="search" id="libSearch" placeholder="Search bots…" style="width:220px">
+        <div class="seg" id="segLib"><button data-v="v5" class="on">Human-style</button><button data-v="classic">Classic</button></div>
+      </div>
+    </div>
+    <div class="lib" id="lib"></div>
+  </section>
+
+  <!-- ================================================================ SETTINGS -->
+  <section class="page" id="page-settings">
+    <div class="head"><div><h1>Settings</h1><div class="sub">Connection, coaching and how the rank system works.</div></div></div>
+    <div class="grid g2">
+      <div class="card"><div class="card-h"><h2>Playing with your buddy</h2></div><div class="card-b">
+        <div class="kv">
+          <div class="k">Your Radmin IP</div><div id="sIp">—</div>
+          <div class="k">Port</div><div>7777</div>
+          <div class="k">They need</div><div>Radmin VPN on your network, BakkesMod, Rocket Plugin, and the game started <b>without anti-cheat</b>. Easiest: they install RL Practice Hub too and click Start Rocket League.</div>
+        </div>
+        <div class="row" style="margin-top:14px"><button class="btn" id="btnCopyJoin2">Copy join info</button><button class="btn" data-open="radmin">Open Radmin VPN</button></div>
+      </div></div>
+      <div class="card"><div class="card-h"><h2>Coaching</h2></div><div class="card-b">
+        <label class="field">Your in-game name <span class="muted" style="font-weight:400">(opens your tab first in reports)</span>
+          <input type="text" id="setName" placeholder="e.g. FluffyIX"></label>
+        <label class="field" style="margin-top:14px">Claude summary uses
+          <select id="setEngine">
+            <option value="claude_code">Claude Code (your Claude subscription, no extra cost)</option>
+            <option value="api">Anthropic API key (pay per use)</option>
+          </select></label>
+        <div class="small" id="ccStatus" style="margin-top:6px"></div>
+        <label class="field" id="keyRow" style="margin-top:14px">Anthropic API key <span class="muted" style="font-weight:400">(billed per report on your API account)</span>
+          <input type="password" id="setKey" placeholder="sk-ant-…" autocomplete="off"></label>
+        <label class="toggle" style="margin-top:12px"><input type="checkbox" id="setAuto"> Write the Claude summary automatically after every match</label>
+        <div class="small muted" style="margin-top:8px">Keys are stored on this PC only (in %LOCALAPPDATA%\RLBot5\lan-run). Only match stats are sent, never replays.</div>
+        <div class="row" style="margin-top:14px"><button class="btn primary" id="btnSaveSet">Save</button></div>
+      </div></div>
+      <div class="card"><div class="card-h"><h2>Rank benchmarks</h2></div><div class="card-b">
+        <div class="small muted">Reports compare you with real players from ballchasing.com. Their public rank stats are mostly from the 2020–21 seasons and lump GC I–III and SSL together. This builds <b>up-to-date bands for every rank, including GC I, GC II, GC III and SSL</b>, from the past year of ranked replays through ballchasing's API (free key). It takes several hours (it runs in the background, resumes if stopped, and fills in each rank as it finishes, top ranks first).</div>
+        <label class="field" style="margin-top:12px">ballchasing API key <span class="muted" style="font-weight:400">(sign in at ballchasing.com, then copy it from the Upload page)</span>
+          <input type="password" id="setBcKey" placeholder="paste your key" autocomplete="off"></label>
+        <div class="small muted" style="margin-top:6px">Stored on this PC only, sent only to ballchasing.com.</div>
+        <div class="row" style="margin-top:12px; gap:10px"><button class="btn" id="btnSaveBc">Save key</button><button class="btn primary" id="btnBuildBc">Build up-to-date rank data</button></div>
+        <div class="small" id="bcStatus" style="margin-top:10px"></div>
+      </div></div>
+      <div class="card" style="grid-column: 1 / -1"><div class="card-h"><h2>How human-style ranks work</h2></div><div class="card-b">
+        <div class="callout" style="margin-bottom:14px">
+          Human-style bots run the real bot (Ripple, Nexto…) through a layer that adds human limits. It delays what the bot <b>sees</b> (reaction time),
+          adds stick imprecision, inserts short hesitations, and makes some jumps late. Lower ranks get more of each. <b>SSL</b> is the bot at full strength.
+          The rank labels are estimates: if a rank feels off, play a few games and adjust a step up or down.
+          Kilobyte uses its own built-in rank model instead.
+        </div>
+        <table class="params" id="paramTable"></table>
+      </div></div>
+    </div>
+  </section>
+</main>
+
+<div class="modal-bg" id="modal"><div class="card modal"><h2 id="mTitle"></h2><p id="mText"></p>
+  <div class="row"><div class="spacer"></div><button class="btn" id="mNo">Cancel</button><button class="btn primary" id="mYes">OK</button></div></div></div>
+<div class="toast" id="toast"></div>
+<script src="app.js"></script>
+</body>
+</html>
