@@ -191,7 +191,6 @@ def host(mode: str, map_upk: str) -> dict:
         r = install()
         if not r["ok"]:
             return r
-    was_hosting = _listening()       # an earlier hosted match: wait for it to close before trusting the port
     r = _ask(map_upk, game, 4)
     if r is None:               # plugin not loaded in this game session yet
         if not rcon(f"plugin load {PLUGIN_NAME}"):
@@ -203,14 +202,17 @@ def host(mode: str, map_upk: str) -> dict:
         return {"ok": False, "error": "The RL Practice Hub BakkesMod plugin didn't answer. Restart Rocket League from the app and try again."}
     if r.get("ok") != "1":
         return {"ok": False, "error": f"Couldn't host: {r.get('msg', 'unknown error')}."}
-    if was_hosting:
-        for _ in range(40):
+    # the plugin answers again with ready=1 once the map is loaded and its match exists. Adding bots before
+    # that makes RLBot load its own offline copy of the map, which friends can't join.
+    rid, end = r["id"], time.time() + 120
+    while time.time() < end:
+        r = _read_kv(RESULT)
+        if r.get("id") == rid and r.get("ok") != "1":
+            return {"ok": False, "error": f"Couldn't host: {r.get('msg', 'unknown error')}."}
+        if r.get("id") == rid and r.get("ready") == "1":
+            time.sleep(1)
             if not _listening():
-                break
-            time.sleep(0.25)
-    for _ in range(90):          # the new map is loaded once the game listens for players again
-        if _listening():
-            time.sleep(3)        # let the match finish setting up before RLBot adds bots
+                return {"ok": False, "error": "The map loaded but isn't open for LAN players. Try again."}
             return {"ok": True}
-        time.sleep(0.5)
-    return {"ok": False, "error": "The map didn't finish loading as a LAN match. Try again."}
+        time.sleep(0.25)
+    return {"ok": False, "error": "The map didn't finish loading. Try again."}

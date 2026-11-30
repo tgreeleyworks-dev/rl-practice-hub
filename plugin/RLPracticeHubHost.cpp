@@ -6,8 +6,10 @@
 //     map=<map file name without .upk, e.g. Farm_P>
 //     game=<one of the game classes below>
 // and this plugin loads that map as a LAN listen server (the same way Rocket Plugin hosts), then writes
-// host-result.txt with the same id. It accepts nothing else: no free-form console commands, no network.
+// host-result.txt with the same id: ok=1 when the command ran, then ready=1 once that map is loaded and its
+// match exists (the app adds bots only then; adding them during the load makes RLBot load its own offline\n// copy). It accepts nothing else: no free-form console commands, no network.
 #include <algorithm>
+#include <cctype>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -39,6 +41,8 @@ private:
     fs::path dir_;
     std::string lastId_;
     bool stopped_ = false;
+    std::string pendingId_, pendingMap_;   // waiting for this map to finish loading
+    int pendingTicks_ = 0;
 
     static std::map<std::string, std::string> ReadKv(const fs::path& p) {
         std::map<std::string, std::string> kv;
@@ -52,11 +56,11 @@ private:
         return kv;
     }
 
-    void Result(const std::string& id, bool ok, const std::string& msg) {
+    void Result(const std::string& id, bool ok, const std::string& msg, bool ready = false) {
         fs::path tmp = dir_ / "host-result.tmp";
         {
             std::ofstream f(tmp, std::ios::trunc);
-            f << "id=" << id << "\nok=" << (ok ? 1 : 0) << "\nmsg=" << msg << "\n";
+            f << "id=" << id << "\nok=" << (ok ? 1 : 0) << "\nready=" << (ready ? 1 : 0) << "\nmsg=" << msg << "\n";
         }
         std::error_code ec;
         fs::rename(tmp, dir_ / "host-result.txt", ec);
@@ -71,7 +75,26 @@ private:
         }, 0.5f);
     }
 
+    static std::string Lower(std::string s) {
+        std::transform(s.begin(), s.end(), s.begin(), [](unsigned char c) { return (char)std::tolower(c); });
+        return s;
+    }
+
+    void CheckLoaded() {
+        if (pendingId_.empty()) return;
+        // at least 1.5 s after the command (the old map is still up at first), then the new map + its match
+        if (++pendingTicks_ >= 3 && Lower(gameWrapper->GetCurrentMap()) == Lower(pendingMap_) &&
+            gameWrapper->IsInGame() && !gameWrapper->GetGameEventAsServer().IsNull()) {
+            Result(pendingId_, true, "loaded " + pendingMap_, true);
+            pendingId_.clear();
+        } else if (pendingTicks_ > 240) {   // 2 minutes
+            Result(pendingId_, false, "the map didn't finish loading");
+            pendingId_.clear();
+        }
+    }
+
     void Check() {
+        CheckLoaded();
         auto kv = ReadKv(dir_ / "host-request.txt");
         const std::string id = kv["id"];
         if (id.empty() || id == lastId_) return;
@@ -92,6 +115,7 @@ private:
         cvarManager->log("hosting: " + cmd);
         gameWrapper->ExecuteUnrealCommand(cmd);
         Result(id, true, "loading " + map);
+        pendingId_ = id; pendingMap_ = map; pendingTicks_ = 0;
     }
 };
 
