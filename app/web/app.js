@@ -430,6 +430,7 @@ function renderUpdate(u) {
   if (!up) return;
   box.innerHTML = `<b>Update available: version ${esc(up.version)}</b> <span class="muted">(you have ${esc(S.setupState.version)})</span>
     ${job ? `<div class="small" style="margin-top:6px">${esc(job.msg)}</div>` : ""}
+    ${job?.state === "running" && job.pct === 100 ? `<div class="small muted" style="margin-top:6px">The app closes and reopens by itself. If it hasn't reopened after 2 minutes (antivirus can block the installer), close this window and run the installer from <a href="https://github.com/${esc(S.setupState.repo || "")}/releases/latest" target="_blank">the releases page</a>.</div>` : ""}
     <div class="row" style="margin-top:10px"><button class="btn primary sm" id="btnUpd" ${job?.state === "running" ? "disabled" : ""}>Install update</button></div>`;
   $("#btnUpd").onclick = async () => { await api.post("setup", { what: "update_install" }); loadSetup2(true); };
 }

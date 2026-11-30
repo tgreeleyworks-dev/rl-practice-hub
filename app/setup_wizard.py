@@ -245,7 +245,7 @@ def checks(rl_found) -> dict:
                     "Optional: the older RLBot v4 pack (70+ bots, fixed skill, no coaching reports).")},
     ]
     return {"items": items, "ready": all(i["ok"] for i in items if i["required"]),
-            "jobs": JOBS, "version": version(), "update": UPDATE}
+            "jobs": JOBS, "version": version(), "update": UPDATE, "repo": release_repo()}
 
 
 def action(what: str) -> dict:
@@ -328,7 +328,11 @@ def install_update() -> dict:
         dest = Path(tempfile.gettempdir()) / f"RL-Practice-Hub-Setup-{up['version']}.exe"
         _download(up["url"], dest, progress, "Update")
         progress("Installing the update. The app will reopen…", 100)
-        subprocess.Popen([str(dest), "/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/RESTARTAPPLICATIONS"])
+        log = RLBOT5 / "lan-run" / "logs" / "update-install.log"
+        # FORCECLOSEAPPLICATIONS: anything of ours still holding files (a bot helper) is closed instead of
+        # making the installer wait; the log shows what happened if an update ever doesn't finish
+        subprocess.Popen([str(dest), "/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/FORCECLOSEAPPLICATIONS",
+                          f"/LOG={log}"])
         time.sleep(1)
         os._exit(0)      # free the app files for the installer; it starts the app again when done
 

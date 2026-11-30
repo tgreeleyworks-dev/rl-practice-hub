@@ -711,6 +711,10 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/stop":
             return self._json(S.stop())
         if path == "/api/setup":
+            if body.get("what") == "update_install":
+                # bots and RLBot run from the app's files; stop them so the installer can replace everything
+                S.stop()
+                kill("RLBotServer.exe")
             r = setup_wizard.action(str(body.get("what", "")))
             if body.get("what") == "rlbot":   # reload the bot list once the download finishes
                 def reload_after():
