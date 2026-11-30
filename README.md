@@ -26,8 +26,10 @@ The app checks for updates on its own and installs them with one click.
 ## Playing
 
 1. Click **Start Rocket League** in the app. It starts the game **without anti-cheat**, so BakkesMod can load and bots can join. It works with both Steam and Epic. Online ranked isn't available in that session, so restart the game normally for ranked.
-2. In game, press **Home** (Rocket Plugin) and **Host**. Friends press **Home**, then **Join**, and enter your Radmin IP with port 7777.
-3. Pick bots and ranks, then click **Add bots to my match**. When the match ends, your report is ready.
+2. Pick mode, map, bots and ranks, then click **Start match**. The app hosts the map as a LAN match through its own small BakkesMod plugin, so every map works, including the ones Rocket Plugin doesn't list.
+3. Friends press **Home** in game (Rocket Plugin), then **Join**, and enter your Radmin IP with port 7777. When the match ends, your report is ready.
+
+Already hosted a match in Rocket Plugin yourself? Pick the same mode and map and click **Add bots to my match** instead.
 
 ## Notes
 
@@ -49,6 +51,7 @@ The script bundles a standalone Python 3.11 with `requirements.txt` into `dist\R
 |---|---|
 | `app/` | Local server (`hub.py`), web UI, bot humanizer, recorder, analysis, setup and update logic |
 | `tools/` | Bot catalog and spawn helpers |
+| `plugin/` | BakkesMod plugin that hosts a map as a LAN match on the app's request (`build.cmd`, needs VS 2022 + BakkesModSDK) |
 | `classic/` | Optional setup for the classic v4 bots |
 | `installer/` | Inno Setup script, build script, icon generator |
 | `legacy/` | The earlier PowerShell launcher and friend kit |
