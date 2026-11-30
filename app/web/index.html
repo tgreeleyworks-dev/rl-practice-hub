@@ -73,7 +73,7 @@
         </div>
         <div class="card-b">
           <div class="row" style="margin-bottom:16px; gap:18px">
-            <label class="field">Game mode <span class="muted" style="font-weight:400">(match what you hosted)</span>
+            <label class="field">Game mode
               <select id="selMode"></select></label>
             <label class="field">Map
               <select id="selMap"></select></label>
@@ -94,7 +94,9 @@
           <div class="callout small" id="setHint" style="margin-top:14px"></div>
           <div class="callout small bad-callout" id="crashBox" hidden></div>
           <div class="row" style="margin-top:18px">
-            <button class="btn primary big" id="btnSpawn">
+            <button class="btn primary big" id="btnHost" title="Loads the map as a LAN match your friends can join, then adds the bots">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polygon points="6 4 20 12 6 20 6 4"/></svg>Start match</button>
+            <button class="btn big" id="btnSpawn" title="For a match you already hosted yourself in Rocket Plugin">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 5v14M5 12h14"/></svg>Add bots to my match</button>
             <button class="btn big" id="btnFinish" disabled>Finish &amp; analyze</button>
             <div class="spacer"></div>
@@ -112,9 +114,10 @@
           <div class="card-h"><h2>How to start</h2></div>
           <div class="card-b small muted" style="line-height:1.6">
             <b style="color:var(--text)">1.</b> Start Rocket League here (no anti-cheat).<br>
-            <b style="color:var(--text)">2.</b> In game press <b style="color:var(--text)">Home</b> → Rocket Plugin → <b style="color:var(--text)">Host</b>. Your buddy joins with your Radmin IP, port 7777.<br>
-            <b style="color:var(--text)">3.</b> Pick bots and ranks, then <b style="color:var(--text)">Add bots</b>.<br>
-            <b style="color:var(--text)">4.</b> Your coaching report is ready when the match ends.
+            <b style="color:var(--text)">2.</b> Pick mode, map, bots and ranks, then <b style="color:var(--text)">Start match</b>. The app hosts the map as a LAN match, so any map works.<br>
+            <b style="color:var(--text)">3.</b> Your buddy joins in game: <b style="color:var(--text)">Home</b> → Rocket Plugin → <b style="color:var(--text)">Join</b>, your Radmin IP, port 7777.<br>
+            <b style="color:var(--text)">4.</b> Your coaching report is ready when the match ends.<br>
+            <span style="opacity:.8">Hosted in Rocket Plugin yourself? Use <b style="color:var(--text)">Add bots to my match</b> and pick the same mode and map.</span>
           </div>
         </div>
       </div>

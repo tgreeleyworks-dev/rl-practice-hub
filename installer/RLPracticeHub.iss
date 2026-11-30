@@ -38,6 +38,7 @@ Name: "classic"; Description: "Also set up classic bots (the older RLBot v4 pack
 Source: "{#Root}\app\*"; DestDir: "{app}\app"; Excludes: "__pycache__\*,*.pyc"; Flags: recursesubdirs ignoreversion
 Source: "{#Root}\tools\*"; DestDir: "{app}\tools"; Excludes: "__pycache__\*,*.pyc"; Flags: recursesubdirs ignoreversion
 Source: "{#Root}\classic\*"; DestDir: "{app}\classic"; Flags: recursesubdirs ignoreversion
+Source: "{#Root}\plugin\RLPracticeHubHost.dll"; DestDir: "{app}\plugin"; Flags: ignoreversion
 Source: "{#Root}\requirements.txt"; DestDir: "{app}"; Flags: ignoreversion
 ; the app's own Python 3.11 with its packages (made by build.ps1)
 Source: "{#Root}\build\runtime\*"; DestDir: "{app}\runtime"; Flags: recursesubdirs ignoreversion

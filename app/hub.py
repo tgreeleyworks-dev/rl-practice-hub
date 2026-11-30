@@ -24,6 +24,7 @@ APP = Path(__file__).resolve().parent
 KIT = APP.parent
 sys.path.insert(0, str(APP))
 import analysis  # noqa: E402
+import host  # noqa: E402
 import lineup as lineup_mod  # noqa: E402
 import maps  # noqa: E402
 import ranks  # noqa: E402
@@ -677,9 +678,9 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({"ok": True})
         if path == "/api/rl/start":
             return self._json(start_rocket_league(bool(body.get("force"))))
-        if path == "/api/spawn":
+        if path in ("/api/spawn", "/api/host"):
             if rl_state() != "rlbot":
-                return self._json({"ok": False, "error": "Start Rocket League from here first, then host your match."})
+                return self._json({"ok": False, "error": "Start Rocket League from here first."})
             s = load_settings()
             s["lineup"] = body
             save_settings(s)
@@ -694,9 +695,19 @@ class Handler(BaseHTTPRequestHandler):
                    if c and c.get("path") and not maps.bot_allowed(mode, by_path.get(c["path"], {}).get("tags"))]
             if bad:
                 return self._json({"ok": False, "error": f"{', '.join(bad)} can't play {mode}. Pick a bot made for {mode}."})
+            if path == "/api/host":
+                # host the map ourselves (any map, LAN-joinable), then add the bots to it
+                if S.mm is not None or S.recorder is not None or (S.classic_proc and S.classic_proc.poll() is None):
+                    S.stop()
+                _, _, upk = maps.resolve(lu["game_mode"], lu["game_map"])
+                h = host.host(mode, upk)
+                if not h["ok"]:
+                    return self._json(h)
             if body.get("set") == "classic":
                 return self._json(S.spawn_classic(lu))
             return self._json(S.spawn_v5(lu))
+        if path == "/api/host_plugin":
+            return self._json(host.install())
         if path == "/api/stop":
             return self._json(S.stop())
         if path == "/api/setup":
@@ -799,6 +810,9 @@ def main():
     threading.Thread(target=S.watch, daemon=True).start()
     threading.Thread(target=idle_exit, daemon=True).start()
     setup_wizard.start_update_checker()
+    # keep the hosting plugin in BakkesMod up to date (copies only when it changed)
+    threading.Thread(target=lambda: host.status()["bakkesmod"] and not host.status()["installed"] and host.install(),
+                     daemon=True).start()
     if "--no-window" not in sys.argv:
         open_window()
     srv.serve_forever()

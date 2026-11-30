@@ -215,6 +215,8 @@ def _claude():
 def checks(rl_found) -> dict:
     v5_bots = sum(1 for _ in BOTS.rglob("*bot.toml")) if BOTS.exists() else 0
     has_torch = (BOTS / "torch-archive" / "torch").exists()
+    import host
+    hp = host.status()
     cc = _claude()
     items = [
         {"id": "rl", "required": True, "ok": bool(rl_found), "title": "Rocket League",
@@ -229,6 +231,10 @@ def checks(rl_found) -> dict:
         {"id": "rocket_plugin", "required": True, "ok": ROCKET_PLUGIN.exists(), "title": "Rocket Plugin",
          "detail": "Installed" if ROCKET_PLUGIN.exists() else
          "In Rocket League with BakkesMod running: press F2 → Plugins → Plugin Manager → enter 26 → Install."},
+        {"id": "host_plugin", "required": True, "ok": hp["installed"], "title": "Practice Hub BakkesMod plugin",
+         "detail": "Installed: Start match can host any map" if hp["installed"] else
+         ("Lets the app host matches on any map (Rocket Plugin's list is missing many). Installs into BakkesMod."
+          if hp["bakkesmod"] else "Install BakkesMod first.")},
         {"id": "radmin", "required": False, "ok": RADMIN.exists(), "title": "Radmin VPN",
          "detail": "Installed" if RADMIN.exists() else "Only needed to play with friends over the internet."},
         {"id": "claude", "required": False, "ok": cc.get("logged_in", False), "title": "Claude summaries",
@@ -245,6 +251,10 @@ def checks(rl_found) -> dict:
 def action(what: str) -> dict:
     if what == "rlbot":
         return _job("rlbot", install_rlbot)
+    if what == "host_plugin":
+        import host
+        r = host.install()
+        return {"ok": True, "message": "Plugin installed."} if r["ok"] else r
     if what == "radmin":
         return _job("radmin", install_radmin)
     if what == "bakkesmod":

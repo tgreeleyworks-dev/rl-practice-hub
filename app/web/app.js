@@ -330,6 +330,16 @@ $("#btnSpawn").onclick = async (e) => {
     toast(r.ok ? r.message : r.error, !r.ok);
   } finally { busy(btn, false); refreshStatus(); }
 };
+$("#btnHost").onclick = async (e) => {
+  const body = payload();
+  if (!body.blue.length && !body.orange.length) return toast("Pick at least one bot.", true);
+  if (S.status?.session?.recording && !(await confirmBox("Start a new match?", "This ends the current match (its coaching report is saved) and loads the new map.", "Start new match"))) return;
+  const btn = e.currentTarget; busy(btn, true, "Loading map…");
+  try {
+    const r = await api.post("host", body);
+    toast(r.ok ? "Match hosted. Friends can join on port 7777. " + r.message : r.error, !r.ok);
+  } finally { busy(btn, false); refreshStatus(); }
+};
 $("#btnFinish").onclick = async (e) => {
   const btn = e.currentTarget; busy(btn, true, "Analyzing…");
   try {
@@ -372,6 +382,7 @@ const SETUP_ACT = {
   rlbot: (i) => (i.ok ? "Check for bot updates" : "Download & install"),
   bakkesmod: () => "Get BakkesMod",
   rocket_plugin: () => "Show me how",
+  host_plugin: () => "Install",
   radmin: () => "Install",
   claude: (i) => (i.detail.startsWith("Installed") ? "Sign in" : "Install & sign in"),
   classic: () => "Set up classic bots",
