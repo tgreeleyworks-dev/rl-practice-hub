@@ -7,7 +7,8 @@
 //     game=<one of the game classes below>
 // and this plugin loads that map as a LAN listen server (the same way Rocket Plugin hosts), then writes
 // host-result.txt with the same id: ok=1 when the command ran, then ready=1 once that map is loaded and its
-// match exists (the app adds bots only then; adding them during the load makes RLBot load its own offline\n// copy). It accepts nothing else: no free-form console commands, no network.
+// match exists (the app adds bots only then; adding them during the load makes RLBot load its own offline
+// copy). It accepts nothing else: no free-form console commands, no network.
 #include <algorithm>
 #include <cctype>
 #include <cstdlib>
@@ -110,7 +111,9 @@ private:
         if (!games.count(game)) return Result(id, false, "bad game mode");
         if (gameWrapper->IsInOnlineGame()) return Result(id, false, "leave your online match first");
 
-        const std::string cmd = "start " + map + "?Game=" + game +
+        // Same URL Rocket Plugin hosts with ("open ...?Playtest?game=..."). "start" without Playtest loaded the
+        // map but the match skipped the 3-2-1 kickoff countdown.
+        const std::string cmd = "open " + map + "?Playtest?game=" + game +
             "?GameTags=BotsNone,PlayerCount8?NumPublicConnections=10?NumOpenPublicConnections=10?Lan?Listen";
         cvarManager->log("hosting: " + cmd);
         gameWrapper->ExecuteUnrealCommand(cmd);
@@ -119,4 +122,4 @@ private:
     }
 };
 
-BAKKESMOD_PLUGIN(RLPracticeHubHost, "RL Practice Hub host", "1.0", 0)
+BAKKESMOD_PLUGIN(RLPracticeHubHost, "RL Practice Hub host", "1.1", 0)
