@@ -4,12 +4,23 @@ A free, realistic Rocket League career that follows the real RLCS scene and keep
 
 ## What you do
 
-1. **Create your player:** a name, a region (EU, NA, OCE, SAM, MENA, APAC or SSA) and a playstyle.
-2. **Start as a nobody** in the real season's calendar. You enter the regional Open qualifiers with two bot teammates, or with friends who join your LAN match.
-3. **Play your series in your own game.** The app hosts the right map on the event's real map pool and spawns the opponents as bots tuned to that real team's strength. Results come from the app's match recorder, so you don't have to type in scores.
-4. **The rest of the world keeps playing.** Every other series in the bracket is simulated from team ratings, and the standings, the Open points and qualification for the Majors and Worlds move just like the real thing.
-5. **Get noticed.** Strong results bring offers. You start with amateur and lower-tier teams, then real organizations. A signing replaces one of that team's real players in your save, and they drop to free agency.
-6. **Climb:** Opens, then a Major, then the LCQ or Worlds. Then the next season starts with the new real rosters.
+1. **Create your player:** a gamertag and a region (EU, NA, OCE, SAM, MENA, APAC or SSA), then **pick where you start**:
+   - **High School:** make your school's trio and play a state league. Bots start around Gold to Platinum. Good seasons bring scholarship offers from colleges.
+   - **College:** choose between scholarship offers and play a collegiate conference season. Bots start around Diamond to Champ. Once ranked, you can also enter the Opens, and bubble players start messaging you.
+   - **The Bubble:** no school, no team. Bots start around Champ to Grand Champ. You build a trio and grind the real RLCS Opens.
+2. **Moving up is by offers or by your own outreach.** Colleges offer scholarships, bubble players invite you onto their trio, and pro orgs offer trials and call-ups. You can also message unsigned non-pro players (real amateurs and free agents from the scene feed) to form your own team. How likely they are to say yes depends on your results and rating.
+3. **Play your series in your own game.** The app hosts the right map on the event's real map pool and spawns the opponents as bots named after their players and tuned to that team's strength. Results come from the app's match recorder, so you don't have to type in scores.
+4. **The rest of the world keeps playing.** Every other series is simulated from team ratings. Standings, Open points and qualification for the Majors and Worlds move like the real thing.
+5. **Get called up.** A pro signing replaces one of that team's real players in your save, and they drop to free agency.
+6. **Climb:** Opens, then a Major, then the LCQ or Worlds. The next season starts with the new real rosters.
+
+### High school and college are fictional
+
+Schools, conferences and their players are made up. Real school names, mascots and colours are trademarks that schools license, so the app doesn't use them. The bubble and pro tiers use real teams and players from Liquipedia.
+
+## Career hub (full-screen app)
+
+The career runs in its own full-screen, game-style window built with web tech. It works with a mouse or a controller. Rocket League waits in the background: **Play** switches to the match, and the hub comes back with the result. Screens: Home (next match, your path, form, offers, pro scene news), Schedule, My Team, Offers and Reach out, Standings, Pro Scene, Profile. The BakkesMod ImGui menu stays only as a small launcher.
 
 ## Live data (done: `tools/scene/build_scene.py`)
 
@@ -20,7 +31,9 @@ A free, realistic Rocket League career that follows the real RLCS scene and keep
   - Each event's teams and rosters.
   - Every series with its game scores, maps and overtimes.
   - Team Elo computed per game, where internationals count more.
-  - Each team's latest roster, and each player's team and rating.
+  - Each team's current roster: its last event roster plus every transfer Liquipedia lists since. Transfers match teams by full name, short id or initials. New orgs are added. A player listed by two teams stays with the newer roster.
+  - Team status (active, rebuilding or inactive), and free agents (released and not signed since).
+  - A reshuffled team is rated from its players' previous teams.
 - **Season switch:** the builder moves to a new season as soon as Liquipedia has pages for it.
 
 ## Ratings and difficulty
