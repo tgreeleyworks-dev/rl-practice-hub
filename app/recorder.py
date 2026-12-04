@@ -61,6 +61,7 @@ class Recorder:
         self.score = [int(packet.teams[0].score) if len(packet.teams) > 0 else 0,
                       int(packet.teams[1].score) if len(packet.teams) > 1 else 0]
         self.clock = float(mi.game_time_remaining)
+        self.overtime = getattr(self, "overtime", False) or bool(mi.is_overtime)
         new_players = False
         for p in packet.players:
             pid = str(p.player_id)

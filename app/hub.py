@@ -24,6 +24,7 @@ APP = Path(__file__).resolve().parent
 KIT = APP.parent
 sys.path.insert(0, str(APP))
 import analysis  # noqa: E402
+import career  # noqa: E402
 import host  # noqa: E402
 import lineup as lineup_mod  # noqa: E402
 import maps  # noqa: E402
@@ -449,6 +450,10 @@ class Session:
             if rec.phase == "ended":
                 self.ended_since = self.ended_since or time.time()
                 if time.time() - self.ended_since > 4:
+                    try:
+                        career_game_over(rec)
+                    except Exception:
+                        log("career: " + traceback.format_exc())
                     self.finish("match ended")
             else:
                 self.ended_since = None
@@ -485,6 +490,113 @@ class Session:
 
 
 S = Session()
+
+
+# --------------------------------------------------------------------------- career mode
+_career_game = {"series": None, "state": None, "error": None}   # the career game being played now
+
+
+def career_view() -> dict:
+    with career._lock:
+        c = career.load()
+        if c is None:
+            return {"exists": False, "regions": career.REGION_NAMES, "ranks": ranks.all_ranks(),
+                    "source": "Liquipedia (liquipedia.net/rocketleague), CC-BY-SA 3.0"}
+        v = career.view(c)
+    v["game"] = dict(_career_game)
+    rec = S.recorder
+    if rec is not None and _career_game["series"]:
+        v["game"]["live"] = {"score": rec.score, "clock": rec.clock, "phase": rec.phase}
+    v["rl"] = rl_state()
+    return v
+
+
+def career_play() -> dict:
+    """Hosts your next career game: the event's map, your teammates and the opponents as named pro bots."""
+    if rl_state() != "rlbot":
+        return {"ok": False, "error": "Start Rocket League from the app first (Play page), then try again."}
+    if not _bots["loaded"]:
+        return {"ok": False, "error": "Still loading the bots. Try again in a few seconds."}
+    with career._lock:
+        c = career.load()
+        if c is None:
+            return {"ok": False, "error": "Start a career first."}
+        spec = career.next_game(c, _bots["list"])
+    if not spec["ok"]:
+        return spec
+    if S.mm is not None or S.recorder is not None or (S.classic_proc and S.classic_proc.poll() is None):
+        _career_game["series"] = None       # a stop here must not count as a finished game
+        S.stop()
+    mode, _, upk = maps.resolve("Soccar", spec["map"])
+    _career_game.update(series=None, state="loading", error=None)
+    h = host.host(mode, upk)
+    if not h["ok"]:
+        _career_game.update(state=None, error=h.get("error"))
+        return h
+    lu = {"human_team": 0, "game_mode": "Soccar", "game_map": spec["map"], "launcher": "NoLaunch",
+          "blue": spec["blue"], "orange": spec["orange"]}
+    res = S.spawn_v5(lu)
+    S.meta["career"] = {"series": spec["series"], "game_no": spec["game_no"], "opponent": spec["opponent"]}
+    _career_game.update(series=spec["series"], state="playing", game_no=spec["game_no"],
+                        map=maps.label(spec["map"]), opponent=spec["opponent"])
+    return {"ok": True, "message": f"Game {spec['game_no']} vs {spec['opponent']} on {maps.label(spec['map'])}.",
+            "spawn": res}
+
+
+def career_game_over(rec):
+    """Called when a career game ends: score it, then the player picks Next game in the career menu."""
+    sid = _career_game.get("series")
+    if not sid or rec is None:
+        return
+    _career_game["series"] = None
+    stats, team_score = None, 0
+    for pid, info in rec.players.items():
+        if info.get("team") == 0:
+            team_score += (rec.final.get(pid) or {}).get("score", 0)
+    human = next((pid for pid, info in rec.players.items() if info.get("team") == 0 and not info.get("bot")), None)
+    if human:
+        stats = dict(rec.final.get(human) or {})
+        stats["team_score"] = team_score
+    with career._lock:
+        c = career.load()
+        if c is None:
+            return
+        res = career.game_finished(c, sid, list(rec.score), getattr(rec, "overtime", False), stats)
+        if res.get("ok"):
+            career.save(c)
+    _career_game.update(state="finished", result=res, score=list(rec.score))
+
+
+def career_action(what: str, body: dict) -> dict:
+    if what == "play":
+        return career_play()
+    with career._lock:
+        if what == "new":
+            c = career.new(body.get("name"), body.get("region"), int(body.get("rank") or 15), body.get("team"))
+            return {"ok": True}
+        if what == "delete":
+            career.delete()
+            return {"ok": True}
+        c = career.load()
+        if c is None:
+            return {"ok": False, "error": "Start a career first."}
+        if what == "advance":
+            res = career.advance(c)
+        elif what == "sim":
+            res = career.sim_my_series(c)
+        elif what == "offer":
+            res = career.take_offer(c, body.get("team", "")) if body.get("accept") else {"ok": True}
+            if not body.get("accept"):
+                c["offers"] = [o for o in c["offers"] if o["team"] != body.get("team")]
+        elif what == "stop_game":
+            _career_game.update(series=None, state=None)
+            S.stop()
+            return {"ok": True}
+        else:
+            return {"ok": False, "error": f"Unknown career action: {what}"}
+        if res.get("ok"):
+            career.save(c)
+        return res
 # the open app window reloads itself when the page files change (e.g. after an update)
 UI_VERSION = str(int(max(p.stat().st_mtime for p in (APP / "web").iterdir())))
 
@@ -613,6 +725,8 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
     def _api_get(self, path):
+        if path == "/api/career":
+            return self._json(career_view())
         if path == "/api/status":
             ip = radmin_ip()
             return self._json({
@@ -706,6 +820,8 @@ class Handler(BaseHTTPRequestHandler):
             if body.get("set") == "classic":
                 return self._json(S.spawn_classic(lu))
             return self._json(S.spawn_v5(lu))
+        if path.startswith("/api/career/"):
+            return self._json(career_action(path.rsplit("/", 1)[1], body))
         if path == "/api/host_plugin":
             return self._json(host.install())
         if path == "/api/stop":
@@ -814,6 +930,12 @@ def main():
     threading.Thread(target=S.watch, daemon=True).start()
     threading.Thread(target=idle_exit, daemon=True).start()
     setup_wizard.start_update_checker()
+    threading.Thread(target=career.refresh_scene, daemon=True).start()   # latest pro rosters for career mode
+    try:   # lets the in-game career menu start the app when it isn't running
+        (RUN / "hub-command.txt").write_text(f'"{Path(sys.executable).with_name("pythonw.exe")}" "{APP / "hub.py"}"',
+                                             encoding="utf-8")
+    except OSError:
+        pass
     # keep the hosting plugin in BakkesMod up to date (copies only when it changed)
     threading.Thread(target=lambda: host.status()["bakkesmod"] and not host.status()["installed"] and host.install(),
                      daemon=True).start()

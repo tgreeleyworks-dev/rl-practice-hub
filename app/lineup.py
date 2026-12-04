@@ -52,15 +52,20 @@ def _set(text: str, key: str, value: str) -> str:
     return text.replace("[settings]", "[settings]\n" + line, 1)
 
 
-def variant(path: str, rank: int, style: str) -> str:
+def variant(path: str, rank: int, style: str, display: str | None = None) -> str:
+    """display: the name the car gets in game (career mode names bots after the pros they play)."""
     src = Path(path)
     text = src.read_text(encoding="utf-8")
     rank = max(1, min(ranks.MAX, int(rank)))
     base_name = _get(text, "name") or src.stem
     base_name = re.sub(r"\[.*?\]$", "", base_name).strip()
 
-    if style == "full":     # joke bots etc.: exactly as shipped
+    if style == "full" and not display:     # joke bots etc.: exactly as shipped
         return str(src)
+    if display:
+        out = _named(src, text, rank, style, display)
+        if out:
+            return out
 
     cmd = _get(text, "run_command") or ""
     bot_args = " ".join(shlex.split(cmd, posix=False)).replace("\\\\", "\\")
@@ -76,6 +81,29 @@ def variant(path: str, rank: int, style: str) -> str:
         text = _set(text, "name", base_name if rank >= ranks.MAX else f"{base_name} [{ranks.short(rank)}]")
         out = src.with_name(f"lan-{src.name.replace('.toml', '')}-h{rank}.toml")
     text = _set(text, "agent_id", f"{agent}/human-r{rank}")
+    out.write_text(text, encoding="utf-8")
+    return str(out)
+
+
+def _named(src: Path, text: str, rank: int, style: str, display: str) -> str:
+    """A variant that plays as a named player (its own process: agent_id and file are per name)."""
+    import hashlib
+    name = re.sub(r"[\r\n'\"\\]", "", display).strip()[:32] or "Player"
+    slug = re.sub(r"[^A-Za-z0-9]", "", name)[:16] + hashlib.md5(name.encode("utf-8")).hexdigest()[:6]
+    cmd = _get(text, "run_command") or ""
+    bot_args = " ".join(shlex.split(cmd, posix=False)).replace("\\\\", "\\")
+    agent = _get(text, "agent_id") or src.stem
+    hz = f"{pythonw()} {short_path(APP / 'humanizer.py')} --rank {rank}"
+    if is_kilobyte(text):
+        bot_args = re.sub(r"\s--skill=\d+|\s--no-ui", "", bot_args) + f" --skill={rank} --no-ui"
+        text = _set(text, "run_command", f"{hz} --kickoff-only -- {bot_args}")
+    elif style == "full":
+        text = _set(text, "run_command", f"{hz} --kickoff-only -- {bot_args}")
+    else:
+        text = _set(text, "run_command", f"{hz} -- {bot_args}")
+    text = _set(text, "name", name)
+    text = _set(text, "agent_id", f"{agent}/pro-{slug}-r{rank}")
+    out = src.with_name(f"lan-pro-{slug}-r{rank}.toml")
     out.write_text(text, encoding="utf-8")
     return str(out)
 
@@ -113,6 +141,6 @@ def build_match_toml(lineup: dict) -> str:
         for car in lineup.get(key, []):
             if not car or not car.get("path"):
                 continue
-            path = variant(car["path"], car.get("rank", ranks.MAX), car.get("style", "human"))
+            path = variant(car["path"], car.get("rank", ranks.MAX), car.get("style", "human"), car.get("display"))
             out += ["", "[[cars]]", f'team = "{team(t)}"', 'type = "RLBot"', f"config_file = {toml_str(path)}"]
     return "\n".join(out) + "\n"
