@@ -26,7 +26,8 @@ def short_path(p) -> str:
     import ctypes
     buf = ctypes.create_unicode_buffer(1024)
     n = ctypes.windll.kernel32.GetShortPathNameW(p, buf, 1024)
-    return buf.value if 0 < n < 1024 else f'"{p}"'
+    short = buf.value if 0 < n < 1024 else p
+    return short if " " not in short else f'"{p}"'    # 8.3 names can be turned off on a drive
 
 
 def pythonw() -> str:

@@ -103,7 +103,9 @@ def show(url: str, profile: Path) -> bool:
         return True
     x, y, w, h = _monitor_of(rl_window())
     subprocess.Popen([edge, f"--app={url}", f"--user-data-dir={profile}", f"--window-position={x},{y}",
-                      f"--window-size={w},{h}", "--start-fullscreen", "--no-first-run", "--no-default-browser-check",
+                      f"--window-size={w},{h}", "--start-fullscreen",
+                      # guest: no Windows-account sign-in / "now syncing" bubble over the hub
+                      "--guest", "--disable-sync", "--no-first-run", "--no-default-browser-check",
                       "--disable-features=Translate", "--autoplay-policy=no-user-gesture-required"])
     for _ in range(40):           # bring it in front of the game once it exists
         time.sleep(0.15)

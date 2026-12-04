@@ -339,7 +339,8 @@ def main():
 
     global REAL_AGENT_ID
     REAL_AGENT_ID = os.environ.get("RLBOT_AGENT_ID", "")
-    bot_agent_id = re.sub(r"/human-r\d+$", "", REAL_AGENT_ID)
+    # our variants add /human-rN or /pro-<name>-rN; the bot sees its own id (Ripple picks its model from it)
+    bot_agent_id = re.sub(r"/(human|pro-[A-Za-z0-9]+)-r\d+$", "", REAL_AGENT_ID)
     env = dict(os.environ, RLBOT_SERVER_PORT=str(port), RLBOT_AGENT_ID=bot_agent_id)
     flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
     LOG_DIR.mkdir(parents=True, exist_ok=True)
@@ -381,7 +382,7 @@ def report_crash(code, bot_log):
         tail = [ln for ln in out_lines if ln.strip()][-3:]
     except OSError:
         tail = []
-    parts = re.sub(r"/human-r\d+$", "", REAL_AGENT_ID).split("/")
+    parts = re.sub(r"/(human|pro-[A-Za-z0-9]+)-r\d+$", "", REAL_AGENT_ID).split("/")
     name = (parts[1] if len(parts) > 1 else parts[0]).replace("_", " ").title()
     entry = {"t": time.time(), "agent": REAL_AGENT_ID, "name": name, "code": code, "tail": tail}
     try:

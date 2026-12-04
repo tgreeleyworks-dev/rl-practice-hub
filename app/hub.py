@@ -940,7 +940,9 @@ def idle_exit():
     while True:
         time.sleep(10)
         busy = any(j.get("state") == "running" for j in setup_wizard.JOBS.values())
-        if time.time() - _last_ping > 45 and S.recorder is None and S.mm is None and not busy:
+        # with a career, stay up while the game is open so F7 brings the hub up instantly
+        in_career = career.SAVE.exists() and overlay.rl_window() is not None
+        if time.time() - _last_ping > 45 and S.recorder is None and S.mm is None and not busy and not in_career:
             log("window closed - exiting")
             os._exit(0)
 
