@@ -582,7 +582,7 @@ def career_action(what: str, body: dict) -> dict:
         if res.get("ok") and not ingame.active():     # the game comes to the front for the match
             threading.Thread(target=overlay.hide, daemon=True).start()
         return res
-    if what in ("open", "show"):     # the app's Career button, F7 in the game (our BakkesMod plugin)
+    if what in ("open", "show"):     # F9 in the game, the front menu (our BakkesMod plugin)
         threading.Thread(target=show_career, daemon=True).start()
         return {"ok": True, "rl": rl_state()}
     if what == "hide":               # back to Rocket League
@@ -949,7 +949,7 @@ def idle_exit():
     while True:
         time.sleep(10)
         busy = any(j.get("state") == "running" for j in setup_wizard.JOBS.values())
-        # stay up while the game is open with a career or the in-game hub, so F7 brings the hub up instantly
+        # stay up while the game is open with a career or the in-game hub, so F9 brings the hub up instantly
         rl_open = overlay.rl_window() is not None
         if not rl_open and ingame.attached_at and time.time() - ingame.attached_at > 30:
             ingame.stop()                  # the game closed: close the hidden page too
@@ -988,7 +988,7 @@ def main():
     # keep the hosting plugin in BakkesMod up to date (copies only when it changed)
     threading.Thread(target=lambda: host.status()["bakkesmod"] and not host.status()["installed"] and host.install(),
                      daemon=True).start()
-    if "--career" in sys.argv:          # F7 in the game started the app: straight to the career hub
+    if "--career" in sys.argv:          # F9 in the game started the app: straight to the career hub
         threading.Thread(target=show_career, daemon=True).start()
     elif "--no-window" not in sys.argv:
         open_window()

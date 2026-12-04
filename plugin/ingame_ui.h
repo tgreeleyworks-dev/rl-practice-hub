@@ -50,7 +50,7 @@ public:
         ReleaseTexture();
     }
 
-    // Show the hub (F7 / launch / match over). page: e.g. "/game.html" (empty: stay on the current page).
+    // Show the hub (F9 / launch / match over). page: e.g. "/game.html" (empty: stay on the current page).
     void Show(const std::string& page = "") {
         if (!page.empty()) pendingPage_ = page;
         wantOpen_ = true;

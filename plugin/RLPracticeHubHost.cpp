@@ -28,8 +28,8 @@
 namespace fs = std::filesystem;
 
 // Also draws RL Practice Hub's hub inside the game (ingame_ui.h): a front menu (Career, Free Play, Play with
-// Friends) that opens by itself when the app started the game, and F7 / "rlph_career" any time. If it can't
-// be drawn in the game, F7 opens the app's separate full-screen hub window instead (career_launcher.h).
+// Friends) that opens by itself when the app started the game, and F9 / "rlph_career" any time. If it can't
+// be drawn in the game, F9 opens the app's separate full-screen hub window instead (career_launcher.h).
 class RLPracticeHubHost : public BakkesMod::Plugin::BakkesModPlugin, public BakkesMod::Plugin::PluginWindow {
 public:
     void onLoad() override {
@@ -51,10 +51,12 @@ public:
         ui_.fallback = [this] { career_.Open(); };
         cvarManager->registerNotifier("rlph_career", [this](std::vector<std::string>) { ui_.Toggle(); },
                                       "Open or close the RL Practice Hub hub", PERMISSION_ALL);
-        // F7, unless the player bound it to something else (1.1 bound it to the old in-game menu)
+        // F9, unless the player bound it to something else. Up to 1.5 the hub was on F7, which is a common
+        // screenshot key: take that bind back (only if it's still ours).
         std::string f7 = cvarManager->getBindStringForKey("F7");
-        if (f7.empty() || f7 == "togglemenu rlphcareer") cvarManager->setBind("F7", "rlph_career");
-        cvarManager->log("RL Practice Hub plugin loaded (hub: F7 or rlph_career)");
+        if (f7 == "rlph_career" || f7 == "togglemenu rlphcareer") cvarManager->removeBind("F7");
+        if (cvarManager->getBindStringForKey("F9").empty()) cvarManager->setBind("F9", "rlph_career");
+        cvarManager->log("RL Practice Hub plugin loaded (hub: F9 or rlph_career)");
         // started from RL Practice Hub (it launches the game with -rlbot): open the front menu once the game is up
         if (wcsstr(GetCommandLineW(), L"-rlbot") && GameAgeSeconds() < 240)
             gameWrapper->SetTimeout([this](GameWrapper*) { if (!stopped_) ui_.Show("/game.html"); }, 4.0f);
@@ -90,7 +92,7 @@ private:
 
     // ---- BakkesMod's own binds are off while the hub is open: the hub uses the d-pad, arrows, digits, letters
     // and PageUp / PageDown itself, and those keys often run training-pack or menu binds. Function keys stay
-    // (F7 closes the hub, F2 / F6 are BakkesMod's). The suspended binds are also written to a file, so a
+    // (F9 closes the hub, F2 / F6 are BakkesMod's). The suspended binds are also written to a file, so a
     // crash with the hub open doesn't lose them: the next load puts them back.
     std::vector<std::pair<std::string, std::string>> suspended_;
 
@@ -232,4 +234,4 @@ private:
     }
 };
 
-BAKKESMOD_PLUGIN(RLPracticeHubHost, "RL Practice Hub host", "1.5", 0)
+BAKKESMOD_PLUGIN(RLPracticeHubHost, "RL Practice Hub host", "1.6", 0)

@@ -67,7 +67,6 @@ function show(page) {
   $$(".nav button").forEach((b) => b.classList.toggle("on", b.dataset.page === page || (page === "report" && b.dataset.page === "reports")));
   if (page === "reports") loadReports();
   if (page === "library") renderLibrary();
-  if (page === "career") loadCareer();
   if (page === "reports") { S.lastReportSeen = S.status?.session?.last_report; $("#repBadge").hidden = true; }
   $("main").scrollTop = 0;
 }
@@ -365,38 +364,6 @@ $("#btnStartRl").onclick = async (e) => {
     if (r.message || r.error) toast(r.message || r.error, !r.ok);
   } finally { btn._busy = false; busy(btn, false); refreshStatus(); }
 };
-// ------------------------------------------------------------------ career (played in game; this is a summary)
-async function loadCareer() {
-  const c = await api.get("career");
-  const box = $("#careerBox");
-  if (!c.exists) {
-    box.innerHTML = `<div class="card"><h3 style="margin-top:0">No career yet</h3>
-      <p class="muted">Press <b>Open career</b>. Create your player, pick your region and choose where you start: high school, college or the bubble.</p></div>`;
-    return;
-  }
-  const p = c.player, t = c.team, s = c.series;
-  const roster = (team) => (team.players || []).map((x) => `<div>${x.you ? "<b>" + esc(x.name) + " (you)</b>" : esc(x.name)} <span class="muted small">${esc(x.rank || "")} · ${x.rating}</span></div>`).join("");
-  box.innerHTML = `
-    <div class="grid g2" style="margin-bottom:16px">
-      <div class="card"><div class="muted small">${esc(c.tier_name)} · ${esc(p.region_name)}</div>
-        <h2 style="margin:4px 0">${esc(p.name)}</h2>
-        <div>${esc(t.name || "No team")} · rating ${p.rating} (${esc(p.rank)})</div>
-        <div class="muted small" style="margin-top:6px">Series won ${p.series_won}, lost ${p.series_lost} · games ${p.games}, won ${p.wins}</div>
-        <div style="margin-top:10px">${roster(t)}</div></div>
-      <div class="card"><div class="muted small">${esc(c.event?.name || "Pick your next step")}</div>
-        ${s ? `<h3 style="margin:4px 0">${esc(s.label)}: vs ${esc(s.opponent.name)}</h3>
-               <div>Series ${s.wins}-${s.losses} (best of ${s.bo})</div><div style="margin-top:10px">${roster(s.opponent)}</div>`
-            : `<p class="muted">No series waiting. Continue in the career hub.</p>`}
-        ${c.offers.length ? `<p><b>${c.offers.length} offer(s)</b> waiting in the career hub.</p>` : ""}</div>
-    </div>
-    <div class="card"><h3 style="margin-top:0">News</h3>${c.news.slice(0, 10).map((n) => `<div class="small" style="margin:4px 0">${esc(n.text)}</div>`).join("")}</div>`;
-}
-$("#btnCareerPlay").onclick = async (e) => {
-  const btn = e.currentTarget; busy(btn, true, "Opening…");
-  try { await api.post("career/show"); }   // the hub starts Rocket League itself when you press Play
-  finally { busy(btn, false); }
-};
-
 function copyJoin() {
   const ip = S.status?.radmin?.ip;
   if (!ip) return toast("Radmin VPN isn't connected yet.", true);

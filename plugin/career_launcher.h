@@ -1,4 +1,4 @@
-// Opens RL Practice Hub's full-screen career hub from inside the game (F7 / "rlph_career").
+// Opens RL Practice Hub's full-screen career hub from inside the game (F9 / "rlph_career").
 // Asks the running app over its local port; if the app isn't running, starts it with --career
 // (the command line comes from lan-run\hub-command.txt, which the app writes when it starts).
 #pragma once
