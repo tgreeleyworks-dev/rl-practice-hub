@@ -18,6 +18,8 @@
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3 8-8"/><path d="M20 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>Setup<span class="badge" id="setupBadge" hidden></span></button>
     <button data-page="play" class="on">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="6 4 20 12 6 20 6 4"/></svg>Play</button>
+    <button data-page="career">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4z"/><path d="M17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3"/></svg>Career</button>
     <button data-page="reports">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/></svg>Coaching reports<span class="badge" id="repBadge" hidden></span></button>
     <button data-page="library">
@@ -45,6 +47,20 @@
     <div class="small muted" style="margin-top:18px; line-height:1.6">
       Rocket League runs <b>without anti-cheat</b> when started from this app, so you can't play online ranked in that session. Restart the game normally for ranked.
       The bots run on the host's PC only: a friend who just joins your match doesn't need any bots installed.
+    </div>
+  </section>
+
+  <!-- ================================================================ CAREER -->
+  <section class="page" id="page-career">
+    <div class="head">
+      <div><h1>Career</h1><div class="sub">Climb the real RLCS scene against bots named and tuned after the pros. Career mode is played inside Rocket League.</div></div>
+      <button class="btn primary" id="btnCareerPlay">Play career in Rocket League</button>
+    </div>
+    <div id="careerBox"></div>
+    <div class="small muted" style="margin-top:18px; line-height:1.6">
+      In game, open the career menu with <b>F7</b> (or type <code>rlph_career</code> in the BakkesMod console).
+      Rosters, events and results come from <a href="https://liquipedia.net/rocketleague" target="_blank">Liquipedia</a> (CC-BY-SA) and update daily.
+      RL Practice Hub isn't affiliated with Psyonix, Epic Games, BLAST or the RLCS.
     </div>
   </section>
 

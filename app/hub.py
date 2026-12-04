@@ -570,6 +570,9 @@ def career_game_over(rec):
 def career_action(what: str, body: dict) -> dict:
     if what == "play":
         return career_play()
+    if what == "open":       # the in-game menu (our BakkesMod plugin) opens when it sees a new id
+        (RUN / "career-open.txt").write_text(f"id={time.time_ns()}\n", encoding="utf-8")
+        return {"ok": True, "rl": rl_state()}
     with career._lock:
         if what == "new":
             c = career.new(body.get("name"), body.get("region"), int(body.get("rank") or 15), body.get("team"))
