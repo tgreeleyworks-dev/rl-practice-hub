@@ -282,6 +282,43 @@ def elo(matches: list[dict], events: dict) -> dict[str, float]:
     return {t: round(v, 1) for t, v in r.items() if n.get(t, 0) >= 3}
 
 
+MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October",
+          "November", "December"]
+
+
+def transfers(since: str) -> list[dict]:
+    """Every transfer on Liquipedia's monthly Player Transfers pages from `since` (YYYY-MM-DD) to now.
+    {{Transfer Row|date=..|team1=<from>|team2=<to>|name=..|link=..|name2=..|...}}"""
+    start = dt.date.fromisoformat(since[:10]).replace(day=1)
+    today = dt.date.today()
+    titles, d = [], start
+    while d <= today:
+        titles.append(f"Player Transfers/{d.year}/{MONTHS[d.month - 1]}")
+        d = (d.replace(day=28) + dt.timedelta(days=4)).replace(day=1)
+    out = []
+    for title, text in wikitext(titles).items():
+        for body in templates(text, "Transfer Row"):
+            _, kv = params(body)
+            day = date(kv.get("date", ""))
+            if not day or day < since[:10]:
+                continue
+            role = (kv.get("role1", "") + kv.get("role2", "")).lower()
+            if any(r in role for r in ("coach", "analyst", "manager", "caster", "streamer")):
+                continue
+            names = []
+            for i in ("", "2", "3", "4", "5"):
+                n = clean(kv.get("name" + i, ""))
+                if n:
+                    names.append({"id": clean(kv.get("link" + i, "")) or n, "name": n, "flag": clean(kv.get("flag" + i, ""))})
+            frm, to = clean(kv.get("team1", "")), clean(kv.get("team2", ""))
+            if names and (frm or to):
+                # role2=Inactive / Substitute on the new team: not part of the active three
+                inactive = any(r in kv.get("role2", "").lower() for r in ("inactive", "sub", "loan"))
+                out.append({"date": day, "from": frm, "to": "" if inactive else to, "players": names})
+    out.sort(key=lambda t: t["date"])
+    return out
+
+
 def build(season: int) -> dict:
     prefix = f"{SERIES}/{season}/"
     titles = [f"{SERIES}/{season}"] + [t for t in list_pages(prefix.replace(" ", "_")) if classify(t)]
@@ -302,6 +339,31 @@ def build(season: int) -> dict:
             t["events"] += 1
             if ev["region"] and ev["kind"] in ("open", "lcq"):
                 t["region"] = ev["region"]
+    # rosters as of today: each team's last event roster, then every transfer announced after that event
+    ev_end = {e["id"]: (e["end"] or e["start"] or "") for e in events.values()}
+    first = min((d for d in ev_end.values() if d), default=f"{season}-01-01")
+    moves = transfers(first)
+    for name, t in teams.items():
+        since = ev_end.get(t["last_event"], "")
+        roster = [dict(p) for p in t["players"]]
+        changed = False
+        for mv in moves:
+            if mv["date"] <= since:
+                continue
+            ids = {p["id"] for p in mv["players"]} | {p["name"] for p in mv["players"]}
+            if mv["from"] == name:
+                before = len(roster)
+                roster = [p for p in roster if p["id"] not in ids and p["name"] not in ids]
+                changed |= len(roster) != before
+            if mv["to"] == name:
+                for p in mv["players"]:
+                    if all(p["id"] != q["id"] for q in roster):
+                        roster.append(dict(p))
+                        changed = True
+        if changed:
+            t["players"] = roster[-3:] if len(roster) > 3 else roster   # newest signings make the active three
+            t["roster_changed"] = True
+        t["roster_as_of"] = max([since] + [m["date"] for m in moves if name in (m["from"], m["to"]) and m["date"] > since])
     for name, t in teams.items():
         t["rating"] = ratings.get(name)
     players = {}
@@ -320,6 +382,7 @@ def build(season: int) -> dict:
         "teams": dict(sorted(teams.items(), key=lambda kv: -(kv[1]["rating"] or 0))),
         "players": players,
         "matches": sorted(matches, key=lambda m: (m["date"] or "", m["event"])),
+        "transfers": moves[-300:],
     }
 
 
