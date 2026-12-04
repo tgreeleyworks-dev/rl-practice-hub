@@ -39,6 +39,7 @@ public:
         // ignore requests left over from before the game started
         lastId_ = ReadKv(dir_ / "host-request.txt")["id"];
         career_.Start(dir_);
+        RestoreBindsFromBackup();
         ui_.onGameThread = [this](std::function<void()> fn) {
             if (!stopped_) gameWrapper->Execute([this, fn](GameWrapper*) { if (!stopped_) fn(); });
         };
@@ -61,6 +62,7 @@ public:
     }
 
     void onUnload() override {
+        RestoreBinds();
         stopped_ = true;
         ui_.Stop();
         career_.Stop();
@@ -73,12 +75,72 @@ public:
     void SetImGuiContext(uintptr_t ctx) override { ImGui::SetCurrentContext(reinterpret_cast<ImGuiContext*>(ctx)); }
     bool ShouldBlockInput() override { return true; }
     bool IsActiveOverlay() override { return true; }
-    void OnOpen() override { ui_.OnOpen(); }
-    void OnClose() override { ui_.OnClose(); }
+    void OnOpen() override {
+        ui_.OnOpen();
+        if (!stopped_) gameWrapper->Execute([this](GameWrapper*) { if (!stopped_) SuspendBinds(); });
+    }
+    void OnClose() override {
+        ui_.OnClose();
+        if (!stopped_) gameWrapper->Execute([this](GameWrapper*) { RestoreBinds(); });
+    }
 
 private:
     CareerLauncher career_;
     InGameUI ui_;
+
+    // ---- BakkesMod's own binds are off while the hub is open: the hub uses the d-pad, arrows, digits, letters
+    // and PageUp / PageDown itself, and those keys often run training-pack or menu binds. Function keys stay
+    // (F7 closes the hub, F2 / F6 are BakkesMod's). The suspended binds are also written to a file, so a
+    // crash with the hub open doesn't lose them: the next load puts them back.
+    std::vector<std::pair<std::string, std::string>> suspended_;
+
+    fs::path BindsBackup() { return gameWrapper->GetDataFolder() / "rlph_suspended_binds.txt"; }
+
+    static const std::vector<std::string>& HubKeys() {
+        static std::vector<std::string> keys = [] {
+            std::vector<std::string> k = {"XboxTypeS_DPad_Up", "XboxTypeS_DPad_Down", "XboxTypeS_DPad_Left", "XboxTypeS_DPad_Right",
+                "XboxTypeS_A", "XboxTypeS_B", "XboxTypeS_X", "XboxTypeS_Y", "XboxTypeS_LeftShoulder", "XboxTypeS_RightShoulder",
+                "XboxTypeS_Start", "XboxTypeS_Back", "Up", "Down", "Left", "Right", "PageUp", "PageDown", "Home", "End",
+                "Enter", "BackSpace", "Tab", "Delete", "SpaceBar",
+                "Zero", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine"};
+            for (char c = 'A'; c <= 'Z'; c++) k.push_back(std::string(1, c));
+            return k;
+        }();
+        return keys;
+    }
+
+    void SuspendBinds() {
+        if (!suspended_.empty()) return;
+        for (const auto& key : HubKeys()) {
+            std::string cmd = cvarManager->getBindStringForKey(key);
+            if (cmd.empty()) continue;
+            suspended_.emplace_back(key, cmd);
+            cvarManager->removeBind(key);
+        }
+        if (suspended_.empty()) return;
+        std::ofstream f(BindsBackup(), std::ios::trunc);
+        for (const auto& [k, c] : suspended_) f << k << '\t' << c << '\n';
+    }
+
+    void RestoreBinds() {
+        for (const auto& [k, c] : suspended_)
+            if (cvarManager->getBindStringForKey(k).empty()) cvarManager->setBind(k, c);   // unless rebound meanwhile
+        suspended_.clear();
+        std::error_code ec;
+        fs::remove(BindsBackup(), ec);
+    }
+
+    // binds left suspended by a crash or a closed game
+    void RestoreBindsFromBackup() {
+        std::ifstream f(BindsBackup());
+        std::string line;
+        while (std::getline(f, line)) {
+            auto tab = line.find('\t');
+            if (tab != std::string::npos) suspended_.emplace_back(line.substr(0, tab), line.substr(tab + 1));
+        }
+        f.close();
+        RestoreBinds();
+    }
 
     static double GameAgeSeconds() {
         FILETIME created, exited, kernel, user, now;
@@ -170,4 +232,4 @@ private:
     }
 };
 
-BAKKESMOD_PLUGIN(RLPracticeHubHost, "RL Practice Hub host", "1.4", 0)
+BAKKESMOD_PLUGIN(RLPracticeHubHost, "RL Practice Hub host", "1.5", 0)
