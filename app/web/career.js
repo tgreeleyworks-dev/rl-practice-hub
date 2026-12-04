@@ -11,6 +11,10 @@ const api = {
   post: (p, b = {}) => fetch("/api/" + p, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(b) }).then((r) => r.json()),
 };
 
+// Inside Rocket League the BakkesMod plugin draws this page and adds window.rlph(msg): "show", "hide".
+const inGame = () => typeof window.rlph === "function";
+const toPlugin = (m) => { if (inGame()) window.rlph(m); };
+
 const TABS = [["home", "HOME"], ["schedule", "SCHEDULE"], ["team", "MY TEAM"], ["offers", "OFFERS"], ["standings", "STANDINGS"], ["scene", "PRO SCENE"]];
 const START_CARDS = [
   { key: "hs", k: "THE LONG ROAD", n: "HIGH SCHOOL", p: "Make your school's varsity trio and win your league. Good seasons bring scholarship offers from colleges.",
@@ -27,6 +31,7 @@ let selOffer = null;
 let busy = false;
 let lastJson = "";
 let dismissed = null;      // result already closed (per game)
+let shownFor = null;       // in the game: result we already brought the hub up for
 const form = { name: "", region: "NA", team: "", start: "college" };
 
 // ------------------------------------------------------------------ data
@@ -83,7 +88,8 @@ async function play() {
     busy = false;
   }
   dismissed = null;
-  await act("play");
+  const r = await act("play");
+  if (r.ok) toPlugin("hide");          // in the game: get out of the way for the match
 }
 
 const advance = async () => {
@@ -91,7 +97,7 @@ const advance = async () => {
   if (r.event_done && V.last_event?.place) toast(`${V.last_event.name}: ${V.last_event.place}`);
 };
 const sim = () => act("sim", {}, "Series simulated.");
-const backToGame = () => api.post("career/hide");
+const backToGame = () => (inGame() ? toPlugin("hide") : api.post("career/hide"));
 
 function confirmBox(title, text, yes) {
   return new Promise((done) => {
@@ -407,6 +413,8 @@ function renderModal() {
   if (!g || g.state !== "finished" || !g.result || !g.score || dismissed === JSON.stringify(g.score) + g.game_no) {
     $("#layer").innerHTML = ""; return;
   }
+  const key = JSON.stringify(g.score) + g.game_no;
+  if (inGame() && shownFor !== key) { shownFor = key; toPlugin("show"); }   // the match is over: back to the hub
   const won = g.score[0] > g.score[1];
   const s = V.series;
   const more = g.result.ok && !g.result.series_over && s;
@@ -473,6 +481,7 @@ function back() {
     return no?.click();
   }
   if (V?.exists && tab !== "home") { tab = "home"; return render(); }
+  if (inGame()) { location.href = "/game.html"; return; }    // the in-game front menu
   backToGame();
 }
 
@@ -511,8 +520,17 @@ document.addEventListener("focusout", (e) => e.target.classList?.remove("pad-foc
 // gamepad: A select, B back, X -, Y sim, LB/RB tabs, Start play, d-pad / left stick move
 const held = {};
 let stickAt = 0;
+// in the game the plugin reads the controller and sends its buttons here
+window.rlphPad = (b) => {
+  padMode = true;
+  ({ a: press, b: back, y: () => V?.series && sim(), lb: () => cycleTab(-1), rb: () => cycleTab(1),
+     start: () => V?.series && play(), up: () => move("up"), down: () => move("down"),
+     left: () => stepSelect(-1) || move("left"), right: () => stepSelect(1) || move("right") })[b]?.();
+};
+window.rlphShown = () => load(true);
+
 function poll(t) {
-  const pads = navigator.getGamepads ? [...navigator.getGamepads()].filter(Boolean) : [];
+  const pads = !inGame() && navigator.getGamepads ? [...navigator.getGamepads()].filter(Boolean) : [];
   for (const p of pads) {
     const btn = (i) => p.buttons[i]?.pressed;
     const edge = (i, fn) => { const on = btn(i); if (on && !held[p.index + ":" + i]) { padMode = true; fn(); } held[p.index + ":" + i] = on; };

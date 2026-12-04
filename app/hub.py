@@ -25,6 +25,7 @@ KIT = APP.parent
 sys.path.insert(0, str(APP))
 import analysis  # noqa: E402
 import career  # noqa: E402
+import ingame  # noqa: E402
 import overlay  # noqa: E402
 import host  # noqa: E402
 import lineup as lineup_mod  # noqa: E402
@@ -570,13 +571,15 @@ def career_game_over(rec):
 
 
 def show_career():
+    if ingame.show("/career.html"):     # the hub is drawn inside the game
+        return
     overlay.show(f"http://127.0.0.1:{PORT}/career.html", RUN / "career-window")
 
 
 def career_action(what: str, body: dict) -> dict:
     if what == "play":
         res = career_play()
-        if res.get("ok"):     # the game comes to the front for the match
+        if res.get("ok") and not ingame.active():     # the game comes to the front for the match
             threading.Thread(target=overlay.hide, daemon=True).start()
         return res
     if what in ("open", "show"):     # the app's Career button, F7 in the game (our BakkesMod plugin)
@@ -848,6 +851,10 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(S.spawn_v5(lu))
         if path.startswith("/api/career/"):
             return self._json(career_action(path.rsplit("/", 1)[1], body))
+        if path == "/api/ingame/start":     # the BakkesMod plugin draws the hub inside the game
+            w = max(640, min(7680, int(body.get("w") or 1920)))
+            h = max(360, min(4320, int(body.get("h") or 1080)))
+            return self._json(ingame.start(f"http://127.0.0.1:{PORT}", RUN / "ingame-ui", w, h))
         if path == "/api/host_plugin":
             return self._json(host.install())
         if path == "/api/stop":
@@ -940,8 +947,11 @@ def idle_exit():
     while True:
         time.sleep(10)
         busy = any(j.get("state") == "running" for j in setup_wizard.JOBS.values())
-        # with a career, stay up while the game is open so F7 brings the hub up instantly
-        in_career = career.SAVE.exists() and overlay.rl_window() is not None
+        # stay up while the game is open with a career or the in-game hub, so F7 brings the hub up instantly
+        rl_open = overlay.rl_window() is not None
+        if not rl_open and ingame.attached_at and time.time() - ingame.attached_at > 30:
+            ingame.stop()                  # the game closed: close the hidden page too
+        in_career = rl_open and (career.SAVE.exists() or ingame.attached_at > 0)
         if time.time() - _last_ping > 45 and S.recorder is None and S.mm is None and not busy and not in_career:
             log("window closed - exiting")
             os._exit(0)

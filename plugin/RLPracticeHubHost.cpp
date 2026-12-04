@@ -21,13 +21,16 @@
 #include <string>
 
 #include "bakkesmod/plugin/bakkesmodplugin.h"
+#include "bakkesmod/plugin/pluginwindow.h"
 #include "career_launcher.h"
+#include "ingame_ui.h"
 
 namespace fs = std::filesystem;
 
-// Also opens RL Practice Hub's full-screen career hub over the game: F7 by default (if F7 is free) or the
-// console command "rlph_career".
-class RLPracticeHubHost : public BakkesMod::Plugin::BakkesModPlugin {
+// Also draws RL Practice Hub's hub inside the game (ingame_ui.h): a front menu (Career, Free Play, Play with
+// Friends) that opens by itself when the app started the game, and F7 / "rlph_career" any time. If it can't
+// be drawn in the game, F7 opens the app's separate full-screen hub window instead (career_launcher.h).
+class RLPracticeHubHost : public BakkesMod::Plugin::BakkesModPlugin, public BakkesMod::Plugin::PluginWindow {
 public:
     void onLoad() override {
         const char* local = std::getenv("LOCALAPPDATA");
@@ -35,23 +38,55 @@ public:
         dir_ = fs::path(local) / "RLBot5" / "lan-run";
         // ignore requests left over from before the game started
         lastId_ = ReadKv(dir_ / "host-request.txt")["id"];
-        cvarManager->registerNotifier("rlph_career", [this](std::vector<std::string>) { career_.Open(); },
-                                      "Open the RL Practice Hub career hub", PERMISSION_ALL);
+        career_.Start(dir_);
+        ui_.onGameThread = [this](std::function<void()> fn) {
+            if (!stopped_) gameWrapper->Execute([this, fn](GameWrapper*) { if (!stopped_) fn(); });
+        };
+        ui_.command = [this](const std::string& c) { cvarManager->executeCommand(c, false); };
+        ui_.logLine = [this](const std::string& s) {
+            if (!stopped_) gameWrapper->Execute([this, s](GameWrapper*) { cvarManager->log(s); });
+        };
+        ui_.launchApp = [this] { return career_.Launch(false); };
+        ui_.fallback = [this] { career_.Open(); };
+        cvarManager->registerNotifier("rlph_career", [this](std::vector<std::string>) { ui_.Toggle(); },
+                                      "Open or close the RL Practice Hub hub", PERMISSION_ALL);
         // F7, unless the player bound it to something else (1.1 bound it to the old in-game menu)
         std::string f7 = cvarManager->getBindStringForKey("F7");
         if (f7.empty() || f7 == "togglemenu rlphcareer") cvarManager->setBind("F7", "rlph_career");
-        career_.Start(dir_);
-        cvarManager->log("RL Practice Hub plugin loaded (career hub: F7 or rlph_career)");
+        cvarManager->log("RL Practice Hub plugin loaded (hub: F7 or rlph_career)");
+        // started from RL Practice Hub (it launches the game with -rlbot): open the front menu once the game is up
+        if (wcsstr(GetCommandLineW(), L"-rlbot") && GameAgeSeconds() < 240)
+            gameWrapper->SetTimeout([this](GameWrapper*) { if (!stopped_) ui_.Show("/game.html"); }, 4.0f);
         Poll();
     }
 
     void onUnload() override {
         stopped_ = true;
+        ui_.Stop();
         career_.Stop();
     }
 
+    // ---- PluginWindow (BakkesMod's ImGui overlay): the hub, full screen
+    void Render() override { ui_.Render(); }
+    std::string GetMenuName() override { return InGameUI::kMenu; }
+    std::string GetMenuTitle() override { return "RL Practice Hub"; }
+    void SetImGuiContext(uintptr_t ctx) override { ImGui::SetCurrentContext(reinterpret_cast<ImGuiContext*>(ctx)); }
+    bool ShouldBlockInput() override { return true; }
+    bool IsActiveOverlay() override { return true; }
+    void OnOpen() override { ui_.OnOpen(); }
+    void OnClose() override { ui_.OnClose(); }
+
 private:
     CareerLauncher career_;
+    InGameUI ui_;
+
+    static double GameAgeSeconds() {
+        FILETIME created, exited, kernel, user, now;
+        if (!GetProcessTimes(GetCurrentProcess(), &created, &exited, &kernel, &user)) return 1e9;
+        GetSystemTimeAsFileTime(&now);
+        auto t = [](const FILETIME& f) { return ((unsigned long long)f.dwHighDateTime << 32) | f.dwLowDateTime; };
+        return (t(now) - t(created)) / 1e7;
+    }
     fs::path dir_;
     std::string lastId_;
     bool stopped_ = false;
@@ -135,4 +170,4 @@ private:
     }
 };
 
-BAKKESMOD_PLUGIN(RLPracticeHubHost, "RL Practice Hub host", "1.2", 0)
+BAKKESMOD_PLUGIN(RLPracticeHubHost, "RL Practice Hub host", "1.3", 0)

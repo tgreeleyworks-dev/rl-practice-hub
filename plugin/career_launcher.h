@@ -68,25 +68,29 @@ private:
         return ok;
     }
 
-    void Launch() {
+public:
+    // start RL Practice Hub (career: straight to its hub window; otherwise no window). False if unknown.
+    bool Launch(bool career = true) {
         auto now = std::chrono::steady_clock::now();
-        if (now - lastLaunch_ < std::chrono::seconds(20)) return;   // it's already starting
-        lastLaunch_ = now;
+        if (now - lastLaunch_ < std::chrono::seconds(20)) return true;   // it's already starting
         std::ifstream f(run_ / "hub-command.txt");
         std::string cmd((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
         while (!cmd.empty() && (cmd.back() == '\n' || cmd.back() == '\r' || cmd.back() == ' ')) cmd.pop_back();
-        if (cmd.empty()) return;
-        if (cmd.find("--career") == std::string::npos) cmd += " --career";
+        if (cmd.empty()) return false;
+        for (auto pos = cmd.find(" --career"); pos != std::string::npos; pos = cmd.find(" --career")) cmd.erase(pos, 9);
+        cmd += career ? " --career" : " --no-window";
         int n = MultiByteToWideChar(CP_UTF8, 0, cmd.c_str(), -1, nullptr, 0);
         std::wstring w(n, L'\0');
         MultiByteToWideChar(CP_UTF8, 0, cmd.c_str(), -1, w.data(), n);
         STARTUPINFOW si{sizeof(si)};
         PROCESS_INFORMATION pi{};
-        if (CreateProcessW(nullptr, w.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW | DETACHED_PROCESS, nullptr,
-                           nullptr, &si, &pi)) {
-            AllowSetForegroundWindow(pi.dwProcessId);
-            CloseHandle(pi.hThread);
-            CloseHandle(pi.hProcess);
-        }
+        if (!CreateProcessW(nullptr, w.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW | DETACHED_PROCESS, nullptr,
+                            nullptr, &si, &pi))
+            return false;
+        lastLaunch_ = now;
+        AllowSetForegroundWindow(pi.dwProcessId);
+        CloseHandle(pi.hThread);
+        CloseHandle(pi.hProcess);
+        return true;
     }
 };

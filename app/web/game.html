@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>RL Practice Hub</title>
+<link rel="icon" href="icon.png">
+<link rel="stylesheet" href="career.css">
+<link rel="stylesheet" href="game.css">
+</head>
+<body>
+<div class="glow" aria-hidden="true"></div>
+<div id="front">
+  <header class="fhead">
+    <div class="logo">
+      <svg aria-hidden="true" width="40" height="40" viewBox="0 0 34 34" fill="none"><path d="M4 26 L17 5 L30 26 Z" stroke="#FF7A1A" stroke-width="3" stroke-linejoin="round"></path><circle cx="17" cy="20" r="4" fill="#3EC6FF"></circle></svg>
+      RL PRACTICE HUB
+    </div>
+    <div class="fwho" id="who"></div>
+  </header>
+  <main class="tiles" id="tiles">
+    <button class="tile hero" data-nav data-go="career" id="tCareer">
+      <div class="tk">CAREER</div>
+      <div class="tn" id="careerTitle">START YOUR CAREER</div>
+      <div class="tp" id="careerText">High school, college or straight into the bubble. Climb to the RLCS against bots named after the pros.</div>
+      <div class="tnext" id="careerNext"></div>
+    </button>
+    <div class="side">
+      <button class="tile" data-nav data-go="freeplay">
+        <div class="tk">TRAINING</div><div class="tn">FREE PLAY</div>
+        <div class="tp">Just you and the ball.</div>
+      </button>
+      <button class="tile" data-nav data-go="friends">
+        <div class="tk">LAN</div><div class="tn">PLAY WITH FRIENDS</div>
+        <div class="tp">Host a match with bots that your friends can join.</div>
+      </button>
+      <button class="tile quiet" data-nav data-go="rl">
+        <div class="tk">PSYONIX</div><div class="tn">ROCKET LEAGUE</div>
+        <div class="tp">Back to the normal game. F7 brings this menu back.</div>
+      </button>
+    </div>
+  </main>
+  <footer class="hints"><span><b>A</b> Select</span><span><b>B</b> Rocket League</span><span><b>F7</b> This menu</span></footer>
+</div>
+<script src="game.js"></script>
+</body>
+</html>

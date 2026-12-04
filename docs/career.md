@@ -18,9 +18,11 @@ A free, realistic Rocket League career that follows the real RLCS scene and keep
 
 Schools, conferences and their players are made up. Real school names, mascots and colours are trademarks that schools license, so the app doesn't use them. The bubble and pro tiers use real teams and players from Liquipedia.
 
-## Career hub (full-screen app)
+## Career hub (inside the game)
 
-The career runs in its own full-screen, game-style window built with web tech. It works with a mouse or a controller. Rocket League waits in the background: **Play** switches to the match, and the hub comes back with the result. Screens: Home (next match, your path, form, offers, pro scene news), Schedule, My Team, Offers and Reach out, Standings, Pro Scene, Profile. The BakkesMod ImGui menu stays only as a small launcher.
+The hub is drawn inside Rocket League. Start the game from the app and a front menu covers the main menu: **Career**, **Free Play**, **Play with Friends** (the app's LAN page) and **Rocket League** (hides the menu; F7 brings it back). **Play** in the career hides the hub for the match, and the hub comes back with the result. It works with a mouse, keyboard or controller. Screens: Home (next match, your path, form, offers, pro scene news), Schedule, My Team, Offers and Reach out, Standings, Pro Scene.
+
+How: the app runs a hidden (headless) Edge on its pages (`app/ingame.py`, DevTools on 127.0.0.1:47562, its own empty profile). The BakkesMod plugin (`plugin/ingame_ui.h`) connects to it, streams the page's frames into a texture in BakkesMod's ImGui overlay, and sends mouse, keyboard and controller (XInput) input back. Pages talk to the plugin with `window.rlph("show" | "hide" | "freeplay")`; the plugin sends controller buttons to `window.rlphPad`. If it can't be drawn in the game (no Edge, app not reachable), F7 opens the hub as a separate full-screen window over the game instead (`app/overlay.py`).
 
 ## Live data (done: `tools/scene/build_scene.py`)
 

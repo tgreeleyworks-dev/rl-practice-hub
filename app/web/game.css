@@ -1,0 +1,24 @@
+/* front menu shown inside Rocket League (game.html) */
+#front { position: relative; height: 100vh; display: flex; flex-direction: column; padding: 5vh 5vw 3vh; gap: 4vh; }
+.fhead { display: flex; align-items: center; }
+.fhead .logo { font-size: 34px; }
+.fwho { margin-left: auto; text-align: right; font-family: var(--display); font-size: 22px; font-weight: 700; letter-spacing: 1px; }
+.fwho .label { font-family: var(--body); font-weight: 500; }
+.tiles { flex: 1; min-height: 0; display: grid; grid-template-columns: 1.5fr 1fr; gap: 28px; }
+.side { display: grid; grid-template-rows: 1fr 1fr 1fr; gap: 28px; min-height: 0; }
+.tile { text-align: left; border: 1px solid #232D44; border-radius: 12px; padding: 30px 34px; display: flex; flex-direction: column; gap: 10px;
+  background: linear-gradient(130deg, #141B2C 0%, #0F1522 70%); color: var(--text); transition: transform .12s ease, border-color .12s ease; min-height: 0; overflow: hidden; }
+.tile:hover, .tile:focus { border-color: var(--cyan); transform: translateY(-2px); }
+.tile:focus { outline: 3px solid var(--cyan); outline-offset: 3px; }
+.tile .tk { font-size: 13px; letter-spacing: 2px; color: var(--cyan); font-weight: 600; }
+.tile .tn { font-family: var(--display); font-weight: 800; font-size: 44px; letter-spacing: 1.5px; line-height: 1; }
+.tile .tp { color: var(--muted); font-size: 16px; line-height: 1.45; max-width: 640px; }
+.tile.hero { justify-content: flex-end; padding: 48px 52px; position: relative;
+  background: radial-gradient(700px 420px at 85% 0%, rgba(255,122,26,.22), transparent 70%), linear-gradient(140deg, #182036 0%, #0F1522 75%); }
+.tile.hero .tk { color: var(--orange); }
+.tile.hero .tn { font-size: 84px; }
+.tile.hero .tp { font-size: 19px; }
+.tile.quiet { background: #0D1320; }
+.tnext { margin-top: 18px; display: flex; gap: 14px; align-items: center; font-family: var(--display); font-size: 24px; font-weight: 700; letter-spacing: 1px; }
+.tnext:empty { display: none; }
+.tnext .pill { background: var(--orange); color: #120800; border-radius: 4px; padding: 4px 12px; font-size: 18px; }

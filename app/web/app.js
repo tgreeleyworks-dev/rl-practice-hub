@@ -767,3 +767,16 @@ function renderParams() {
   }
   ensureDefaults(); renderSlots(); renderLibrary();
 })();
+
+// Inside Rocket League (drawn by the BakkesMod plugin): a way back to the in-game menu.
+(function inGameBack() {
+  if (typeof window.rlph !== "function") return;
+  const b = document.createElement("button");
+  b.textContent = "◀  MENU";
+  b.style.cssText = "position:fixed;right:22px;top:18px;z-index:9999;padding:10px 18px;border-radius:6px;border:1px solid #3A4766;" +
+    "background:#0F1522;color:#E8ECF5;font:700 15px Inter,'Segoe UI',sans-serif;letter-spacing:1px;cursor:pointer";
+  b.onclick = () => { location.href = "/game.html"; };
+  document.body.appendChild(b);
+  window.rlphPad = (k) => { if (k === "b") b.click(); };
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !document.querySelector("dialog[open]")) b.click(); });
+})();
