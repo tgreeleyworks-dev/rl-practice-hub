@@ -30,6 +30,7 @@ import urllib.request
 from datetime import datetime
 from pathlib import Path
 
+import career_school as school
 import maps
 import ranks
 
@@ -44,6 +45,11 @@ REGION_NAMES = {"EU": "Europe", "NA": "North America", "OCE": "Oceania", "SAM": 
                 "MENA": "Middle East & North Africa", "APAC": "Asia-Pacific", "SSA": "Sub-Saharan Africa"}
 SLOTS = {"EU": 5, "NA": 4, "SAM": 2, "MENA": 2, "OCE": 1, "APAC": 1, "SSA": 1}   # Major / Worlds spots
 TEAMS_PER_REGION = 24
+# where a career starts: your rating (as a bot rank) and the tier's name
+STARTS = {"hs": {"rank": 9, "name": "High School"}, "college": {"rank": 13, "name": "College"},
+          "bubble": {"rank": 17, "name": "The Bubble"}}
+TIER_NAMES = {"hs": "High School", "college": "College", "bubble": "The Bubble", "pro": "Pro"}
+OFFER_DAYS = 14           # offers last two events
 OPEN_POINTS = {1: 15, 2: 12, 3: 10, 5: 7, 9: 4, 12: 2, 15: 0}
 MAJOR_POINTS = {1: 30, 2: 24, 3: 20, 5: 14, 9: 8, 12: 4, 15: 2}
 # competitive pool when the scene has no map list for an event
@@ -121,7 +127,7 @@ def _h(s: str) -> float:
 
 def rank_for(rating: float) -> int:
     """Player rating (Elo, pros ~1600-2150) -> bot rank index. Top pros play at full strength."""
-    return int(max(12, min(ranks.MAX, round(ranks.MAX - (1950 - rating) / 120))))
+    return int(max(1, min(ranks.MAX, round(ranks.MAX - (1950 - rating) / 120))))
 
 
 def rating_for_rank(rank: int) -> float:
@@ -136,16 +142,29 @@ def win_prob(a: float, b: float) -> float:
 
 def load() -> dict | None:
     try:
-        return json.loads(SAVE.read_text(encoding="utf-8"))
+        c = json.loads(SAVE.read_text(encoding="utf-8"))
     except Exception:
         return None
+    if c.get("v", 1) < 2:     # first test saves: a bubble/pro career without the newer fields
+        team = c["world"]["teams"].get(c["you"]["team"], {})
+        c.update(v=2, tier="pro" if team.get("real") else "bubble", school=None, outreach=[], used_names=[], offers=[])
+        c["you"].setdefault("path", [c["tier"]])
+        c["you"].setdefault("team_name", c["you"]["team"])
+    return c
 
 
 def save(c: dict):
     DIR.mkdir(parents=True, exist_ok=True)
     tmp = SAVE.with_suffix(".tmp")
     tmp.write_text(json.dumps(c, ensure_ascii=False, indent=1), encoding="utf-8")
-    os.replace(tmp, SAVE)
+    for i in range(20):      # a reader (or antivirus) holding the file blocks the swap for a moment on Windows
+        try:
+            os.replace(tmp, SAVE)
+            return
+        except PermissionError:
+            if i == 19:
+                raise
+            time.sleep(0.05)
 
 
 def delete():
@@ -160,17 +179,22 @@ def news(c: dict, text: str):
 
 
 def team_rating(c: dict, team: str) -> float:
-    ps = c["world"]["teams"][team]["players"]
+    t = c["world"]["teams"].get(team)
+    if not t or not t["players"]:
+        return 1000.0         # a team that broke up mid-event
+    ps = t["players"]
     return sum(c["world"]["players"][p]["rating"] for p in ps) / max(1, len(ps))
 
 
 # ---------------------------------------------------------------------------------------------- new career
 
-def new(name: str, region: str, rank: int, team_name: str) -> dict:
+def new(name: str, region: str, start: str, team_name: str = "") -> dict:
     name = (name or "").strip()[:24] or "Rookie"
     team_name = (team_name or "").strip()[:28] or f"Team {name}"
     if region not in SLOTS:
         raise ValueError("Pick a region.")
+    if start not in STARTS:
+        raise ValueError("Pick where your career starts.")
     sc = scene()
     rng = random.Random()
     world_players, world_teams, free = {}, {}, []
@@ -200,28 +224,30 @@ def new(name: str, region: str, rank: int, team_name: str) -> dict:
                 free += [pid for pid in ids if world_players[pid]["team"] is None]
     if team_name in world_teams:
         team_name += " (You)"
-    you = {"name": name, "rating": rating_for_rank(rank), "region": region, "flag": "", "team": team_name, "you": True}
+    # released players from the scene feed join the free-agent pool
+    for fa in sc.get("free_agents") or []:
+        if fa.get("region") in SLOTS and fa["id"] not in world_players:
+            world_players[fa["id"]] = {"name": fa["name"], "rating": round(1350 + (_h(fa["id"]) - 0.3) * 300, 1),
+                                       "region": fa["region"], "flag": fa.get("flag", ""), "team": None}
+    you = {"name": name, "rating": rating_for_rank(STARTS[start]["rank"]), "region": region, "flag": "",
+           "team": None, "you": True}
     world_players["you"] = you
-    # two free agents near your level become your first teammates
-    pool = sorted((p for p in free if world_players[p]["region"] == region),
-                  key=lambda p: abs(world_players[p]["rating"] - you["rating"]) + rng.random() * 30)
-    mates = pool[:2]
-    for pid in mates:
-        world_players[pid]["team"] = team_name
-    world_teams[team_name] = {"region": region, "players": ["you"] + mates, "real": False}
     c = {
-        "v": 1, "created": datetime.now().isoformat(timespec="seconds"), "day": 1,
+        "v": 2, "created": datetime.now().isoformat(timespec="seconds"), "day": 1, "tier": start,
         "scene_generated": sc.get("generated"), "source": sc.get("source"),
-        "you": {"team": team_name, "region": region, "games": 0, "wins": 0, "series_won": 0, "series_lost": 0,
+        "you": {"team": None, "team_name": team_name, "region": region, "games": 0, "wins": 0, "series_won": 0,
+                "series_lost": 0,
                 "stats": {"goals": 0, "assists": 0, "saves": 0, "shots": 0, "score": 0, "demos": 0, "mvp": 0},
-                "start_rating": you["rating"], "titles": []},
+                "start_rating": you["rating"], "titles": [], "path": [start]},
         "world": {"players": world_players, "teams": world_teams},
         "season": None, "event": None, "news": [], "offers": [], "history": [], "real_rosters": _real_rosters(sc),
+        "school": None, "outreach": [], "used_names": [],
     }
     new_season(c, sc)
-    news(c, f"{name} starts a career in {REGION_NAMES[region]} with {team_name}: "
-            f"{', '.join(world_players[p]['name'] for p in mates)} join as teammates.")
-    start_next_event(c)
+    if start == "bubble":
+        _go_bubble(c, [], first=True)
+    else:
+        _start_school(c, start)
     save(c)
     return c
 
@@ -309,7 +335,8 @@ def start_next_event(c: dict):
 def _seed(c: dict, region: str) -> list[str]:
     """Region's teams by season points, then rating."""
     pts = c["season"]["points"][region]
-    teams = [t for t, v in c["world"]["teams"].items() if v["region"] == region]
+    teams = [t for t, v in c["world"]["teams"].items() if v["region"] == region and not v.get("school")
+             and len(v["players"]) == 3]
     return sorted(teams, key=lambda t: (-pts.get(t, 0), -team_rating(c, t)))
 
 
@@ -353,6 +380,26 @@ def _open_matches(ev: dict) -> list[dict]:
 def _pair_round(c: dict, ev: dict):
     """Creates the next round's matches for the event's current stage."""
     ev["round"] += 1
+    if ev["stage"] == "league":
+        if ev["round"] > len(ev["rounds"]):
+            ev["stage"], ev["round"] = "finals", 0
+            return _pair_round(c, ev)
+        for a, b in ev["rounds"][ev["round"] - 1]:
+            _match(c, ev, a, b, 5, "league", f"Week {ev['round']}")
+        return
+    if ev["stage"] == "finals":
+        fin = [m for m in ev["matches"] if m["stage"] == "finals"]
+        if not fin:
+            order = _league_table(ev)
+            for i, t in enumerate(order[4:]):
+                ev["placements"][t] = 5 + i
+            _match(c, ev, order[0], order[3], 5, "finals", "Semifinal")
+            _match(c, ev, order[1], order[2], 5, "finals", "Semifinal")
+        elif len(fin) == 2:
+            _match(c, ev, fin[0]["winner"], fin[1]["winner"], 7, "finals", "Final")
+        else:
+            ev["stage"] = "done"
+        return
     if ev["stage"] == "qualifier":
         alive = ev["qualifier"]["alive"]
         if len(alive) <= 2:
@@ -417,7 +464,19 @@ def _pair_round(c: dict, ev: dict):
 
 def _after_match(c: dict, ev: dict, m: dict):
     loser = m["t2"] if m["winner"] == m["t1"] else m["t1"]
-    if m["stage"] == "qualifier":
+    if m["stage"] == "league":
+        for t, won in ((m["winner"], 1), (loser, 0)):
+            r = ev["records"][t]
+            r[0 if won else 1] += 1
+        w1 = sum(g[0] > g[1] for g in m["games"])
+        diff = w1 - (len(m["games"]) - w1)
+        ev["records"][m["t1"]][2] += diff
+        ev["records"][m["t2"]][2] -= diff
+    elif m["stage"] == "finals":
+        ev["placements"][loser] = 3 if m["label"] == "Semifinal" else 2
+        if m["label"] == "Final":
+            ev["placements"][m["winner"]] = 1
+    elif m["stage"] == "qualifier":
         ev["qualifier"]["alive"].remove(loser)
     elif m["stage"] == "swiss":
         ev["records"][m["winner"]][0] += 1
@@ -483,6 +542,8 @@ def _sim_event(c: dict, ev: dict):
 
 
 def _award(c: dict, ev: dict):
+    if ev["kind"] == "league":
+        return
     table = OPEN_POINTS if ev["kind"] == "open" else MAJOR_POINTS
     for team, place in ev["placements"].items():
         r = c["world"]["teams"].get(team, {}).get("region")
@@ -500,6 +561,8 @@ def place_text(p: int) -> str:
 def advance(c: dict) -> dict:
     """Simulates everything up to your next series (or to the end of the event / season)."""
     ev = c["event"]
+    if not ev:
+        return {"ok": False, "error": "Pick one of your offers to continue your career."}
     rng = random.Random()
     while True:
         pending = [m for m in _open_matches(ev) if m["you"]]
@@ -519,16 +582,16 @@ def _event_done(c: dict, ev: dict):
     you = c["you"]["team"]
     champ = next((t for t, p in ev["placements"].items() if p == 1), None)
     news(c, f"{champ} win {ev['name']}!")
-    if you in ev["placements"]:
-        p = ev["placements"][you]
+    place = ev["placements"].get(you)
+    if place:
         c["history"].append({"season": c["season"]["year"], "event": ev["name"], "kind": ev["kind"],
-                             "place": place_text(p), "team": you})
-        news(c, f"{you} finish {place_text(p)} at {ev['name']}.")
-        if p == 1:
+                             "place": place_text(place), "team": you, "tier": c["tier"]})
+        news(c, f"{you} finish {place_text(place)} at {ev['name']}.")
+        if place == 1:
             c["you"]["titles"].append(f"{ev['name']} ({c['season']['year']})")
     elif ev.get("qualifier") and you in ev["qualifier"]["teams"]:
         c["history"].append({"season": c["season"]["year"], "event": ev["name"], "kind": ev["kind"],
-                             "place": "Qualifier", "team": you})
+                             "place": "Qualifier", "team": you, "tier": c["tier"]})
     c["day"] += 7
     try:
         _apply_real_rosters(c, scene())   # the daily data may have real transfers since the last event
@@ -536,9 +599,18 @@ def _event_done(c: dict, ev: dict):
         pass
     _drift(c)
     _ai_transfers(c)
-    _make_offers(c)
-    c["last_event"] = {"name": ev["name"], "placements": ev["placements"], "matches": ev["matches"][-7:]}
-    start_next_event(c)
+    c["offers"] = [o for o in c["offers"] if o.get("expires", 0) >= c["day"]]
+    _resolve_outreach(c, place)
+    c["last_event"] = {"name": ev["name"], "kind": ev["kind"], "placements": ev["placements"],
+                       "matches": ev["matches"][-7:], "place": place_text(place) if place else None}
+    if ev["kind"] == "league":
+        _bg_step(c)                      # the pro scene keeps going while you're in school
+        _bg_step(c)
+        _school_offers(c, place)
+        _next_school_event(c)
+    else:
+        _make_offers(c)
+        start_next_event(c)
 
 
 def _drift(c: dict):
@@ -551,7 +623,7 @@ def _drift(c: dict):
 
 def _free_agents(c: dict, region: str) -> list[str]:
     return [pid for pid, p in c["world"]["players"].items()
-            if p["team"] is None and p["region"] == region and pid != "you"]
+            if p["team"] is None and p["region"] == region and pid != "you" and not p.get("school")]
 
 
 def _ai_transfers(c: dict):
@@ -559,7 +631,7 @@ def _ai_transfers(c: dict):
     rng = random.Random()
     you = c["you"]["team"]
     for tname, t in c["world"]["teams"].items():
-        if tname == you or rng.random() > 0.06:
+        if tname == you or t.get("school") or "you" in t["players"] or rng.random() > 0.06 or not t["players"]:
             continue
         p = c["world"]["players"]
         weakest = min(t["players"], key=lambda x: p[x]["rating"])
@@ -571,57 +643,407 @@ def _ai_transfers(c: dict):
             news(c, f"Transfer: {p[new]['name']} joins {tname}, replacing {p[weakest]['name']}.")
 
 
+def _offer(c: dict, kind: str, **kw) -> dict:
+    c["offer_seq"] = c.get("offer_seq", 0) + 1
+    o = {"id": str(c["offer_seq"]), "kind": kind, "day": c["day"], "expires": c["day"] + OFFER_DAYS, **kw}
+    c["offers"].append(o)
+    return o
+
+
+def _pro_cut(c: dict, region: str) -> float:
+    """Rating of the weakest starter on the region's 8th best team: roughly what a call-up takes."""
+    p = c["world"]["players"]
+    top = _seed(c, region)[:8]
+    return min((min(p[x]["rating"] for x in c["world"]["teams"][t]["players"]) for t in top), default=1700)
+
+
 def _make_offers(c: dict):
+    """Real teams in your region whose weakest player is worse than you want you. Teams in the region's top 14
+    (straight into the Opens) are pro offers; the rest are bubble teams."""
     you_p = c["world"]["players"]["you"]
     yours = c["you"]["team"]
-    mine = team_rating(c, yours)
+    mine = team_rating(c, yours) if yours in c["world"]["teams"] else you_p["rating"]
     p = c["world"]["players"]
-    offers = []
-    for tname, t in c["world"]["teams"].items():
-        if tname == yours or t["region"] != c["you"]["region"]:
+    seeded = _seed(c, c["you"]["region"])
+    taken = {o.get("team") for o in c["offers"]}
+    found = []
+    for i, tname in enumerate(seeded):
+        t = c["world"]["teams"][tname]
+        if tname == yours or tname in taken or not t.get("real"):
             continue
         weakest = min(t["players"], key=lambda x: p[x]["rating"])
         tr = team_rating(c, tname)
         if tr >= mine - 40 and p[weakest]["rating"] < you_p["rating"] - 5:
-            offers.append({"team": tname, "replaces": weakest, "replaces_name": p[weakest]["name"],
-                           "rating": round(tr), "mates": [p[x]["name"] for x in t["players"] if x != weakest],
-                           "day": c["day"]})
-    offers.sort(key=lambda o: -o["rating"])
-    if offers and not c["offers"]:
-        news(c, f"{len(offers[:3])} team(s) want to sign you. Check your offers.")
-    c["offers"] = offers[:3]
+            found.append((tr, i, tname, weakest))
+    found.sort(reverse=True)
+    for tr, i, tname, weakest in found[:2]:
+        t = c["world"]["teams"][tname]
+        kind = "pro" if i < 14 else "bubble"
+        _offer(c, kind, team=tname, replaces=weakest, replaces_name=p[weakest]["name"], rating=round(tr),
+               mates=[p[x]["name"] for x in t["players"] if x != weakest],
+               title=f"{'Trial with' if kind == 'pro' else 'Join'} {tname}",
+               text=f"Replace {p[weakest]['name']} alongside {' and '.join(p[x]['name'] for x in t['players'] if x != weakest)}.")
+        news(c, f"{tname} want to sign {you_p['name']}. Check your offers.")
 
 
-def take_offer(c: dict, team: str) -> dict:
-    o = next((o for o in c["offers"] if o["team"] == team), None)
+def _busy(c: dict) -> bool:
+    """You're in the middle of a series (at least one game played)."""
+    return any(m["you"] and m["winner"] is None and m["games"] for m in (c.get("event") or {}).get("matches", []))
+
+
+def take_offer(c: dict, offer_id: str) -> dict:
+    o = next((o for o in c["offers"] if o["id"] == str(offer_id)), None)
     if not o:
         return {"ok": False, "error": "That offer is gone."}
-    if c["event"] and any(m["you"] and m["winner"] is None for m in c["event"]["matches"]):
+    if _busy(c):
         return {"ok": False, "error": "Finish your current series first."}
+    c["offers"] = [x for x in c["offers"] if x["id"] != o["id"]]
     p, teams = c["world"]["players"], c["world"]["teams"]
-    old = c["you"]["team"]
-    for pid in teams[old]["players"]:
-        if pid != "you":
-            p[pid]["team"] = None
-    del teams[old]
-    t = teams[team]
+    kind = o["kind"]
+    if kind == "college":
+        c["offers"] = [x for x in c["offers"] if x["kind"] not in ("college", "go_bubble")]
+        _start_school(c, "college", o["school"])
+        return {"ok": True}
+    if kind == "go_bubble":
+        _go_bubble(c, [])
+        return {"ok": True}
+    if kind in ("form", "teammate"):
+        pid = o["pid"]
+        if p[pid]["team"] is not None:
+            return {"ok": False, "error": f"{p[pid]['name']} has joined another team."}
+        if c["tier"] in ("hs", "college"):
+            _go_bubble(c, [pid])
+        else:
+            t = teams[c["you"]["team"]]
+            if len(t["players"]) >= 3:
+                out = min((x for x in t["players"] if x != "you"), key=lambda x: p[x]["rating"])
+                t["players"].remove(out)
+                p[out]["team"] = None
+                news(c, f"{p[out]['name']} leaves {c['you']['team']}.")
+            t["players"].append(pid)
+            p[pid]["team"] = c["you"]["team"]
+            news(c, f"{p[pid]['name']} joins {c['you']['team']}.")
+        return {"ok": True}
+    # a real team (bubble or pro)
+    team = o["team"]
+    t = teams.get(team)
+    if not t or o["replaces"] not in t["players"]:
+        return {"ok": False, "error": "That roster has changed; the offer is gone."}
+    _leave_team(c)
     t["players"][t["players"].index(o["replaces"])] = "you"
     p[o["replaces"]]["team"] = None
     p["you"]["team"] = team
     c["you"]["team"] = team
-    c["offers"] = []
+    c["tier"] = kind
+    c["you"]["path"].append(kind)
+    c["offers"] = [x for x in c["offers"] if x["kind"] not in ("pro", "bubble")]
     for m in (c["event"] or {}).get("matches", []):
         m["you"] = team in (m["t1"], m["t2"])
     news(c, f"BREAKING: {team} sign {p['you']['name']}! {o['replaces_name']} leaves the team.")
+    if not c["event"] or c["event"]["kind"] == "league":
+        c["event"] = None
+        start_next_event(c)
     return {"ok": True}
 
 
-def _season_over(c: dict):
-    year = c["season"]["year"]
-    news(c, f"The RLCS {year} season is over.")
+def decline_offer(c: dict, offer_id: str) -> dict:
+    c["offers"] = [o for o in c["offers"] if o["id"] != str(offer_id)]
+    return {"ok": True}
+
+
+def _leave_team(c: dict):
+    """You leave your current team: a school team goes with its whole league, your own team breaks up."""
+    p, teams = c["world"]["players"], c["world"]["teams"]
+    old = c["you"]["team"]
+    if c.get("school"):
+        _drop_school(c)
+    elif old in teams:
+        t = teams[old]
+        if t.get("real"):
+            t["players"].remove("you")       # a real team signs a free agent to fill your spot
+            fa = sorted(_free_agents(c, t["region"]), key=lambda f: -p[f]["rating"])
+            if fa:
+                t["players"].append(fa[0])
+                p[fa[0]]["team"] = old
+        else:
+            for pid in t["players"]:
+                if pid != "you":
+                    p[pid]["team"] = None
+            del teams[old]
+    p["you"]["team"] = None
+    c["you"]["team"] = None
+
+
+# ---------------------------------------------------------------------------------------------- school tiers
+
+def _drop_school(c: dict):
+    sch = c.get("school")
+    if not sch:
+        return
+    p, teams = c["world"]["players"], c["world"]["teams"]
+    for tname in sch["teams"]:
+        for pid in teams.get(tname, {}).get("players", []):
+            if pid != "you":
+                p.pop(pid, None)
+        teams.pop(tname, None)
+    c["school"] = None
+    if c.get("event") and c["event"]["kind"] == "league":
+        c["event"] = None
+
+
+def _start_school(c: dict, tier: str, your_school: str | None = None):
+    """A fictional league of 8 schools; you play for one of them with two generated teammates."""
+    _leave_team(c)
+    rng = random.Random()
+    used_names = set(c.get("used_names") or [])
+    tags = {p["name"].lower() for p in c["world"]["players"].values()}
+    lo, hi = school.TIER_RANKS[tier]
+    region = c["you"]["region"]
+    names = [your_school or school.school_name(rng, tier, used_names)]
+    used_names.add(names[0])
+    while len(names) < 8:
+        names.append(school.school_name(rng, tier, used_names))
+    p, teams = c["world"]["players"], c["world"]["teams"]
+    c["pid_seq"] = c.get("pid_seq", 0)
+    for i, n in enumerate(names):
+        strength = rating_for_rank(lo) + rng.random() * (rating_for_rank(hi) - rating_for_rank(lo))
+        ids = ["you"] if i == 0 else []
+        while len(ids) < 3:
+            c["pid_seq"] += 1
+            pid = f"s{c['pid_seq']}"
+            p[pid] = {"name": school.gamertag(rng, tags), "rating": round(strength + rng.gauss(0, 45), 1),
+                      "region": region, "flag": "", "team": n, "school": True}
+            ids.append(pid)
+        teams[n] = {"region": region, "players": ids, "real": False, "school": True}
+    p["you"]["team"] = names[0]
+    c["you"]["team"] = names[0]
+    c["used_names"] = sorted(used_names)
+    if c["tier"] != tier:
+        c["you"]["path"].append(tier)
+    c["tier"] = tier
+    c["school"] = {"tier": tier, "name": names[0], "league": school.league_name(rng, tier), "teams": names,
+                   "year": 1, "split": 0, "years": 2 if tier == "hs" else 4}
+    mates = [p[x]["name"] for x in teams[names[0]]["players"] if x != "you"]
+    news(c, f"{p['you']['name']} joins {names[0]} ({c['school']['league']}) with {mates[0]} and {mates[1]}.")
+    _next_school_event(c)
+
+
+def _next_school_event(c: dict):
+    sch = c["school"]
+    if not sch:
+        return
+    sch["split"] += 1
+    if sch["split"] > 2:
+        sch["split"] = 1
+        sch["year"] += 1
+        if sch["year"] > sch["years"]:
+            # graduation: you have to choose your next step
+            sch["graduated"] = True
+            c["event"] = None
+            news(c, f"{c['world']['players']['you']['name']} graduates from {sch['name']}! Pick your next step.")
+            _school_offers(c, None, graduating=True)
+            return
+        news(c, f"Year {sch['year']} at {sch['name']} begins.")
+    split = "Fall" if sch["split"] == 1 else "Spring"
+    year_word = ["", "Freshman", "Sophomore", "Junior", "Senior"]
+    yr = year_word[sch["year"] + (2 if sch["tier"] == "hs" else 0)] if sch["year"] + (2 if sch["tier"] == "hs" else 0) < 5 else ""
+    teams = list(sch["teams"])
+    rng = random.Random()
+    rng.shuffle(teams)
+    rounds = []          # round robin (circle method)
+    n = len(teams)
+    for r in range(n - 1):
+        rounds.append([(teams[i], teams[n - 1 - i]) for i in range(n // 2)])
+        teams = [teams[0]] + [teams[-1]] + teams[1:-1]
+    c["event"] = {"name": f"{sch['league']} · {split} Split", "kind": "league", "region": c["you"]["region"],
+                  "maps": list(DEFAULT_POOL), "teams": list(sch["teams"]), "stage": "league", "round": 0,
+                  "records": {t: [0, 0, 0] for t in sch["teams"]}, "matches": [], "placements": {},
+                  "qualifier": None, "rounds": rounds, "school_year": yr}
+    news(c, f"The {c['event']['name']} begins.")
+    _pair_round(c, c["event"])
+
+
+def _league_table(ev: dict) -> list[str]:
+    rec = ev["records"]
+    return sorted(ev["teams"], key=lambda t: (-rec[t][0], -rec[t][2], ev["teams"].index(t)))
+
+
+def _school_offers(c: dict, place: int | None, graduating: bool = False):
+    sch = c.get("school")
+    if not sch:
+        return
+    you = c["world"]["players"]["you"]
+    rng = random.Random()
+    if sch["tier"] == "hs":
+        good = (place is not None and place <= 2) or you["rating"] >= rating_for_rank(12)
+        if not (good or graduating) or any(o["kind"] == "college" for o in c["offers"]):
+            if graduating:
+                _offer(c, "go_bubble", title="Skip college: go to the bubble",
+                       text="Find a trio and enter the RLCS Opens.", expires=c["day"] + 10_000)
+            return
+        n = 3 if (place == 1 or you["rating"] >= rating_for_rank(13)) else 2 if good else 1
+        used = set(c.get("used_names") or [])
+        for _ in range(n):
+            name = school.school_name(rng, "college", used)
+            _offer(c, "college", school=name, title=f"Scholarship: {name}",
+                   text="Full esports scholarship. Play in a collegiate conference from next split.",
+                   expires=c["day"] + (10_000 if graduating else OFFER_DAYS))
+        c["used_names"] = sorted(used)
+        news(c, f"{n} college{'s' if n > 1 else ''} offer you a scholarship. Check your offers.")
+        if graduating:
+            _offer(c, "go_bubble", title="Skip college: go to the bubble",
+                   text="Find a trio and enter the RLCS Opens.", expires=c["day"] + 10_000)
+    else:
+        good = (place is not None and place == 1) or you["rating"] >= rating_for_rank(16)
+        if graduating:
+            _offer(c, "go_bubble", title="Go to the bubble", text="Find a trio and enter the RLCS Opens.",
+                   expires=c["day"] + 10_000)
+        if not (good or graduating):
+            return
+        fa = sorted(_free_agents(c, c["you"]["region"]),
+                    key=lambda f: abs(c["world"]["players"][f]["rating"] - you["rating"] - 150) + rng.random() * 60)
+        taken = {o.get("pid") for o in c["offers"]}
+        for pid in [f for f in fa if f not in taken][:2]:
+            nm = c["world"]["players"][pid]["name"]
+            _offer(c, "form", pid=pid, title=f"{nm} wants to team up",
+                   text=f"{nm} saw your college run and wants to play the RLCS Opens with you.",
+                   expires=c["day"] + (10_000 if graduating else OFFER_DAYS))
+            news(c, f"Bubble player {nm} messaged you about teaming up.")
+
+
+# ---------------------------------------------------------------------------------------------- the bubble
+
+def _go_bubble(c: dict, mates: list[str], first: bool = False):
+    """You leave school (if any) and enter the Opens with your own team."""
+    _leave_team(c)
+    p, teams = c["world"]["players"], c["world"]["teams"]
+    name = c["you"].get("team_name") or f"Team {p['you']['name']}"
+    while name in teams:
+        name += " (You)"
+    teams[name] = {"region": c["you"]["region"], "players": ["you"], "real": False}
+    for pid in mates:
+        if p[pid]["team"] is None:
+            teams[name]["players"].append(pid)
+            p[pid]["team"] = name
+    p["you"]["team"] = name
+    c["you"]["team"] = name
+    if c["tier"] != "bubble":
+        c["you"]["path"].append("bubble")
+    c["tier"] = "bubble"
+    c["offers"] = [o for o in c["offers"] if o["kind"] not in ("college", "go_bubble", "form")]
+    if first:
+        news(c, f"{p['you']['name']} enters the bubble with {name}. Reach out to players to fill your trio.")
+    else:
+        news(c, f"{p['you']['name']} heads to the bubble with {name}.")
+    c["event"] = None
+    start_next_event(c)
+
+
+def outreach_candidates(c: dict, n: int = 12) -> list[dict]:
+    p = c["world"]["players"]
+    you = p["you"]
+    asked = {o["pid"] for o in c.get("outreach", [])}
+    fa = sorted(_free_agents(c, c["you"]["region"]), key=lambda f: abs(p[f]["rating"] - you["rating"]))
+    return [{"id": f, "name": p[f]["name"], "rating": round(p[f]["rating"]), "rank": ranks.name(rank_for(p[f]["rating"])),
+             "flag": p[f].get("flag", ""), "asked": f in asked} for f in fa[:n]]
+
+
+def reach_out(c: dict, pid: str) -> dict:
+    if c["tier"] == "hs":
+        return {"ok": False, "error": "Bubble players won't team with a high schooler. Get to college or graduate first."}
+    p = c["world"]["players"]
+    if pid not in p or p[pid]["team"] is not None or p[pid].get("school") or pid == "you":
+        return {"ok": False, "error": "That player isn't available."}
+    out = c.setdefault("outreach", [])
+    if any(o["pid"] == pid and o["state"] == "pending" for o in out):
+        return {"ok": False, "error": f"You already messaged {p[pid]['name']}."}
+    if sum(o["state"] == "pending" for o in out) >= 3:
+        return {"ok": False, "error": "Wait for replies first (3 messages at a time)."}
+    out.append({"pid": pid, "name": p[pid]["name"], "day": c["day"], "state": "pending"})
+    return {"ok": True, "message": f"Message sent to {p[pid]['name']}. Replies come after your next event."}
+
+
+def _resolve_outreach(c: dict, place: int | None):
+    p = c["world"]["players"]
+    you = p["you"]["rating"]
+    rng = random.Random()
+    bonus = 0.15 if place is not None and place <= 2 else 0.05 if place is not None and place <= 4 else 0
+    for o in c.get("outreach", []):
+        if o["state"] != "pending":
+            continue
+        q = p.get(o["pid"])
+        if not q or q["team"] is not None:
+            o["state"] = "no"
+            continue
+        chance = max(0.1, min(0.9, 0.5 + (you - q["rating"]) / 300 + bonus))
+        if rng.random() < chance:
+            o["state"] = "yes"
+            _offer(c, "teammate", pid=o["pid"], title=f"{q['name']} is in",
+                   text=f"\"Down to play. Let's run the Opens.\" Add {q['name']} to your team.")
+            news(c, f"{q['name']} replied to your message: they're in.")
+        else:
+            o["state"] = "no"
+            news(c, f"{q['name']} passed on your message.")
+    c["outreach"] = c.get("outreach", [])[-20:]
+
+
+def quick_fill(c: dict) -> dict:
+    """Post 'looking for teammates': free agents at or below your level fill the empty spots."""
+    if c["tier"] in ("hs", "college"):
+        return {"ok": False, "error": "Your school team is already full."}
+    t = c["world"]["teams"].get(c["you"]["team"])
+    if not t or t.get("real"):
+        return {"ok": False, "error": "Your team is already set."}
+    p = c["world"]["players"]
+    rng = random.Random()
+    fa = [f for f in _free_agents(c, c["you"]["region"]) if p[f]["rating"] <= p["you"]["rating"] + 40]
+    fa.sort(key=lambda f: abs(p[f]["rating"] - p["you"]["rating"] + 60) + rng.random() * 80)
+    added = []
+    for f in fa:
+        if len(t["players"]) >= 3:
+            break
+        t["players"].append(f)
+        p[f]["team"] = c["you"]["team"]
+        added.append(p[f]["name"])
+    if added:
+        news(c, f"{' and '.join(added)} join {c['you']['team']} from your LFT post.")
+    return {"ok": True, "added": added}
+
+
+def _bg_step(c: dict):
+    """One RLCS event simulated in the background (while you're in school)."""
+    s = c["season"]
+    s["idx"] += 1
+    if s["idx"] >= len(s["schedule"]):
+        _rollover(c)
+        s = c["season"]
+        s["idx"] = 0
+    spec = s["schedule"][s["idx"]]
+    if spec["kind"] == "open":
+        for r in SLOTS:
+            ev = _make_open(c, r, spec, with_qualifier=False)
+            _sim_event(c, ev)
+            _award(c, ev)
+            if r == c["you"]["region"]:
+                champ = next((t for t, pl in ev["placements"].items() if pl == 1), None)
+                news(c, f"Pro scene: {champ} win {spec['name']}.")
+    else:
+        ev = _make_international(c, spec)
+        _sim_event(c, ev)
+        _award(c, ev)
+        champ = next((t for t, pl in ev["placements"].items() if pl == 1), None)
+        news(c, f"Pro scene: {champ} win {spec['name']}!")
+
+
+def _rollover(c: dict):
+    news(c, f"The RLCS {c['season']['year']} season is over.")
     sc = scene()
     _apply_real_rosters(c, sc)
     new_season(c, sc)
+
+
+def _season_over(c: dict):
+    _rollover(c)
     start_next_event(c)
 
 
@@ -702,6 +1124,8 @@ def next_game(c: dict, bots: list[dict]) -> dict:
         return {"ok": False, "error": "You have no series to play right now."}
     ev = c["event"]
     yours = c["you"]["team"]
+    if len(c["world"]["teams"][yours]["players"]) < 3:
+        return {"ok": False, "error": "You need two teammates first. Reach out to players or post LFT on the Offers screen."}
     opp = m["t2"] if m["t1"] == yours else m["t1"]
     pool = ev["maps"] or DEFAULT_POOL
     # a different map each game, starting from a stable point in the pool
@@ -777,6 +1201,26 @@ def _team_view(c: dict, name: str) -> dict:
                          "rank": ranks.short(rank_for(p[x]["rating"]))} for x in t["players"]]}
 
 
+def _path(c: dict) -> list[dict]:
+    order = ["hs", "college", "bubble", "pro"]
+    been = set(c["you"].get("path") or [c["tier"]])
+    now = order.index(c["tier"])
+    out = []
+    for i, k in enumerate(order):
+        state = "now" if i == now else "done" if k in been and i < now else "skipped" if i < now else "next" if i == now + 1 else "later"
+        out.append({"key": k, "name": TIER_NAMES[k], "state": state})
+    return out
+
+
+def _interest(c: dict) -> int:
+    """How close you are to the next tier, 0-100."""
+    r = c["world"]["players"]["you"]["rating"]
+    target = {"hs": rating_for_rank(12), "college": rating_for_rank(16)}.get(c["tier"])
+    if target is None:
+        target = _pro_cut(c, c["you"]["region"])
+    return int(max(0, min(100, 50 + (r - target) / 4)))
+
+
 def view(c: dict) -> dict:
     """Everything the career screens show."""
     ev = c.get("event") or {}
@@ -796,8 +1240,11 @@ def view(c: dict) -> dict:
                   "wins": w, "losses": l, "game_no": len(m["games"]) + 1,
                   "games": [g if mine_first else [g[1], g[0], g[2]] for g in m["games"]]}   # your score first
     rec = ev.get("records", {})
+    sch = c.get("school")
     return {
         "exists": True,
+        "tier": c["tier"], "tier_name": TIER_NAMES[c["tier"]], "path": _path(c), "interest": _interest(c),
+        "school": {k: sch[k] for k in ("name", "league", "year", "split", "years", "tier")} if sch else None,
         "player": {"name": p["you"]["name"], "rating": round(p["you"]["rating"]), "rank": ranks.name(rank_for(p["you"]["rating"])),
                    "region": region, "region_name": REGION_NAMES[region], **{k: you[k] for k in
                    ("games", "wins", "series_won", "series_lost", "stats", "titles")}},
@@ -810,9 +1257,14 @@ def view(c: dict) -> dict:
                   "location": ev.get("location"), "maps": [maps.label(k) for k in ev.get("maps", [])],
                   "in_event": you["team"] in ev.get("teams", []) or bool(ev.get("qualifier") and you["team"] in ev["qualifier"]["alive"]),
                   "records": [{"team": t, "w": r[0], "l": r[1], "you": t == you["team"]} for t, r in
-                              sorted(rec.items(), key=lambda kv: (-kv[1][0], kv[1][1]))],
+                              (sorted(rec.items(), key=lambda kv: (-kv[1][0], kv[1][1])) if ev.get("kind") != "league"
+                               else [(t, rec[t]) for t in _league_table(ev)])],
                   "matches": [{k: mm[k] for k in ("id", "label", "t1", "t2", "bo", "games", "winner", "you")}
-                              for mm in ev.get("matches", [])][-40:]},
+                              for mm in ev.get("matches", [])][-40:]} if ev else None,
         "series": series, "offers": c["offers"], "news": c["news"][:30], "history": c["history"][-20:],
-        "standings": standings[:16], "source": c.get("source"),
+        "standings": standings[:16], "source": c.get("source"), "last_event": c.get("last_event"),
+        "outreach": {"sent": c.get("outreach", [])[-8:], "candidates": outreach_candidates(c)
+                     if c["tier"] != "hs" else [], "can_fill": c["tier"] == "bubble" and
+                     not c["world"]["teams"].get(you["team"], {}).get("real") and
+                     len(c["world"]["teams"].get(you["team"], {}).get("players", [])) < 3},
     }

@@ -21,14 +21,13 @@
 #include <string>
 
 #include "bakkesmod/plugin/bakkesmodplugin.h"
-#include "bakkesmod/plugin/pluginwindow.h"
-#include "career_ui.h"
+#include "career_launcher.h"
 
 namespace fs = std::filesystem;
 
-// Also draws the in-game career menu (career_ui.h): F7 by default (if F7 is free), the console command
-// "rlph_career", or RL Practice Hub's Career button (it writes lan-run\career-open.txt).
-class RLPracticeHubHost : public BakkesMod::Plugin::BakkesModPlugin, public BakkesMod::Plugin::PluginWindow {
+// Also opens RL Practice Hub's full-screen career hub over the game: F7 by default (if F7 is free) or the
+// console command "rlph_career".
+class RLPracticeHubHost : public BakkesMod::Plugin::BakkesModPlugin {
 public:
     void onLoad() override {
         const char* local = std::getenv("LOCALAPPDATA");
@@ -36,43 +35,23 @@ public:
         dir_ = fs::path(local) / "RLBot5" / "lan-run";
         // ignore requests left over from before the game started
         lastId_ = ReadKv(dir_ / "host-request.txt")["id"];
-        lastOpen_ = ReadKv(dir_ / "career-open.txt")["id"];
-        {   // the app's "Play career" started the game a moment ago: open the menu once the game is up
-            std::error_code ec;
-            auto t = fs::last_write_time(dir_ / "career-open.txt", ec);
-            if (!ec && fs::file_time_type::clock::now() - t < std::chrono::minutes(3)) lastOpen_.clear();
-        }
-        cvarManager->registerNotifier("rlph_career", [this](std::vector<std::string>) {
-            if (!ui_.open) cvarManager->executeCommand("togglemenu " + GetMenuName(), false);
-        }, "Open the RL Practice Hub career menu", PERMISSION_ALL);
-        if (cvarManager->getBindStringForKey("F7").empty()) cvarManager->setBind("F7", "togglemenu " + GetMenuName());
-        ui_.Start(dir_);
-        cvarManager->log("RL Practice Hub plugin loaded (career menu: F7 or rlph_career)");
+        cvarManager->registerNotifier("rlph_career", [this](std::vector<std::string>) { career_.Open(); },
+                                      "Open the RL Practice Hub career hub", PERMISSION_ALL);
+        // F7, unless the player bound it to something else (1.1 bound it to the old in-game menu)
+        std::string f7 = cvarManager->getBindStringForKey("F7");
+        if (f7.empty() || f7 == "togglemenu rlphcareer") cvarManager->setBind("F7", "rlph_career");
+        career_.Start(dir_);
+        cvarManager->log("RL Practice Hub plugin loaded (career hub: F7 or rlph_career)");
         Poll();
     }
 
     void onUnload() override {
         stopped_ = true;
-        ui_.Stop();
+        career_.Stop();
     }
-
-    // ---- PluginWindow (BakkesMod's ImGui overlay)
-    void Render() override {
-        bool keep = true;
-        ui_.Render(keep);
-        if (!keep) cvarManager->executeCommand("togglemenu " + GetMenuName(), false);
-    }
-    std::string GetMenuName() override { return "rlphcareer"; }
-    std::string GetMenuTitle() override { return "RL Practice Hub Career"; }
-    void SetImGuiContext(uintptr_t ctx) override { ImGui::SetCurrentContext(reinterpret_cast<ImGuiContext*>(ctx)); }
-    bool ShouldBlockInput() override { return ImGui::GetIO().WantCaptureMouse || ImGui::GetIO().WantCaptureKeyboard; }
-    bool IsActiveOverlay() override { return true; }
-    void OnOpen() override { ui_.open = true; ui_.Wake(); }
-    void OnClose() override { ui_.open = false; }
 
 private:
-    CareerUI ui_;
-    std::string lastOpen_;
+    CareerLauncher career_;
     fs::path dir_;
     std::string lastId_;
     bool stopped_ = false;
@@ -130,14 +109,6 @@ private:
 
     void Check() {
         CheckLoaded();
-        // the career menu asked to open/close itself (after Play, or when a game ends), or the app's Career button
-        bool toggle = ui_.wantToggle.exchange(false);
-        std::string openId = ReadKv(dir_ / "career-open.txt")["id"];
-        if (!openId.empty() && openId != lastOpen_) {
-            lastOpen_ = openId;
-            toggle = toggle || !ui_.open;
-        }
-        if (toggle) cvarManager->executeCommand("togglemenu " + GetMenuName(), false);
         auto kv = ReadKv(dir_ / "host-request.txt");
         const std::string id = kv["id"];
         if (id.empty() || id == lastId_) return;
@@ -164,4 +135,4 @@ private:
     }
 };
 
-BAKKESMOD_PLUGIN(RLPracticeHubHost, "RL Practice Hub host", "1.1", 0)
+BAKKESMOD_PLUGIN(RLPracticeHubHost, "RL Practice Hub host", "1.2", 0)

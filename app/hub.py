@@ -25,6 +25,7 @@ KIT = APP.parent
 sys.path.insert(0, str(APP))
 import analysis  # noqa: E402
 import career  # noqa: E402
+import overlay  # noqa: E402
 import host  # noqa: E402
 import lineup as lineup_mod  # noqa: E402
 import maps  # noqa: E402
@@ -500,7 +501,7 @@ def career_view() -> dict:
     with career._lock:
         c = career.load()
         if c is None:
-            return {"exists": False, "regions": career.REGION_NAMES, "ranks": ranks.all_ranks(),
+            return {"exists": False, "regions": career.REGION_NAMES, "ranks": ranks.all_ranks(), "rl": rl_state(),
                     "source": "Liquipedia (liquipedia.net/rocketleague), CC-BY-SA 3.0"}
         v = career.view(c)
     v["game"] = dict(_career_game)
@@ -565,17 +566,36 @@ def career_game_over(rec):
         if res.get("ok"):
             career.save(c)
     _career_game.update(state="finished", result=res, score=list(rec.score))
+    threading.Thread(target=show_career, daemon=True).start()   # back to the hub with the result
+
+
+def show_career():
+    overlay.show(f"http://127.0.0.1:{PORT}/career.html", RUN / "career-window")
 
 
 def career_action(what: str, body: dict) -> dict:
     if what == "play":
-        return career_play()
-    if what == "open":       # the in-game menu (our BakkesMod plugin) opens when it sees a new id
-        (RUN / "career-open.txt").write_text(f"id={time.time_ns()}\n", encoding="utf-8")
+        res = career_play()
+        if res.get("ok"):     # the game comes to the front for the match
+            threading.Thread(target=overlay.hide, daemon=True).start()
+        return res
+    if what in ("open", "show"):     # the app's Career button, F7 in the game (our BakkesMod plugin)
+        threading.Thread(target=show_career, daemon=True).start()
         return {"ok": True, "rl": rl_state()}
+    if what == "hide":               # back to Rocket League
+        threading.Thread(target=overlay.hide, kwargs={"to_game": bool(body.get("to_game", True))},
+                         daemon=True).start()
+        return {"ok": True}
+    if what == "dismiss":            # the result screen was seen
+        if _career_game.get("state") == "finished":
+            _career_game.update(state=None, result=None)
+        return {"ok": True}
     with career._lock:
         if what == "new":
-            c = career.new(body.get("name"), body.get("region"), int(body.get("rank") or 15), body.get("team"))
+            try:
+                career.new(body.get("name"), body.get("region"), body.get("start") or "bubble", body.get("team"))
+            except ValueError as e:
+                return {"ok": False, "error": str(e)}
             return {"ok": True}
         if what == "delete":
             career.delete()
@@ -588,9 +608,12 @@ def career_action(what: str, body: dict) -> dict:
         elif what == "sim":
             res = career.sim_my_series(c)
         elif what == "offer":
-            res = career.take_offer(c, body.get("team", "")) if body.get("accept") else {"ok": True}
-            if not body.get("accept"):
-                c["offers"] = [o for o in c["offers"] if o["team"] != body.get("team")]
+            oid = str(body.get("id", ""))
+            res = career.take_offer(c, oid) if body.get("accept") else career.decline_offer(c, oid)
+        elif what == "reach_out":
+            res = career.reach_out(c, str(body.get("id", "")))
+        elif what == "fill":
+            res = career.quick_fill(c)
         elif what == "stop_game":
             _career_game.update(series=None, state=None)
             S.stop()
@@ -926,7 +949,16 @@ def main():
     try:
         srv = ThreadingHTTPServer(("127.0.0.1", PORT), Handler)
     except OSError:
-        open_window()   # already running: just show another window
+        if "--career" in sys.argv:       # already running: ask it to show the hub
+            try:
+                import urllib.request
+                req = urllib.request.Request(f"http://127.0.0.1:{PORT}/api/career/show", data=b"{}", method="POST",
+                                             headers={"Content-Type": "application/json"})
+                urllib.request.urlopen(req, timeout=5).read()
+            except Exception:
+                pass
+        else:
+            open_window()   # already running: just show another window
         return
     log("hub started")
     threading.Thread(target=load_bots, daemon=True).start()
@@ -935,14 +967,16 @@ def main():
     setup_wizard.start_update_checker()
     threading.Thread(target=career.refresh_scene, daemon=True).start()   # latest pro rosters for career mode
     try:   # lets the in-game career menu start the app when it isn't running
-        (RUN / "hub-command.txt").write_text(f'"{Path(sys.executable).with_name("pythonw.exe")}" "{APP / "hub.py"}"',
+        (RUN / "hub-command.txt").write_text(f'"{Path(sys.executable).with_name("pythonw.exe")}" "{APP / "hub.py"}" --career',
                                              encoding="utf-8")
     except OSError:
         pass
     # keep the hosting plugin in BakkesMod up to date (copies only when it changed)
     threading.Thread(target=lambda: host.status()["bakkesmod"] and not host.status()["installed"] and host.install(),
                      daemon=True).start()
-    if "--no-window" not in sys.argv:
+    if "--career" in sys.argv:          # F7 in the game started the app: straight to the career hub
+        threading.Thread(target=show_career, daemon=True).start()
+    elif "--no-window" not in sys.argv:
         open_window()
     srv.serve_forever()
 
