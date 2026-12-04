@@ -791,8 +791,10 @@ def view(c: dict) -> dict:
     if m:
         opp = m["t2"] if m["t1"] == you["team"] else m["t1"]
         w, l = series_score(m, you["team"])
+        mine_first = m["t1"] == you["team"]
         series = {"id": m["id"], "label": m["label"], "bo": m["bo"], "opponent": _team_view(c, opp),
-                  "wins": w, "losses": l, "games": m["games"], "game_no": len(m["games"]) + 1}
+                  "wins": w, "losses": l, "game_no": len(m["games"]) + 1,
+                  "games": [g if mine_first else [g[1], g[0], g[2]] for g in m["games"]]}   # your score first
     rec = ev.get("records", {})
     return {
         "exists": True,
