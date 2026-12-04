@@ -1,0 +1,41 @@
+# Refreshes scene/scene.json (real RLCS events, rosters, results and ratings for career mode) from Liquipedia
+# once a day. The app downloads this file; nobody's copy of the app talks to Liquipedia directly.
+name: Update pro scene
+on:
+  schedule:
+    - cron: "17 9 * * *"
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: scene
+jobs:
+  scene:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: python tools/scene/build_scene.py
+      - name: Commit if changed
+        run: |
+          python - <<'EOF'
+          import json, subprocess
+          new = json.load(open("scene/scene.json", encoding="utf-8"))
+          try:
+              old = json.loads(subprocess.run(["git", "show", "HEAD:scene/scene.json"], capture_output=True, check=True).stdout)
+          except Exception:
+              old = {}
+          strip = lambda s: {k: v for k, v in s.items() if k != "generated"}
+          open("changed", "w").write("1" if strip(new) != strip(old) else "")
+          EOF
+          if [ -s changed ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add scene/scene.json
+            git commit -m "Pro scene update $(date -u +%Y-%m-%d)"
+            git push
+          else
+            echo "No changes"
+          fi
