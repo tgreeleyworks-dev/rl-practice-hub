@@ -617,6 +617,8 @@ def career_action(what: str, body: dict) -> dict:
             res = career.reach_out(c, str(body.get("id", "")))
         elif what == "fill":
             res = career.quick_fill(c)
+        elif what == "read":             # inbox: one message (id) or all
+            res = career.mark_read(c, body.get("id"))
         elif what == "stop_game":
             _career_game.update(series=None, state=None)
             S.stop()

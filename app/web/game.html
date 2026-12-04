@@ -8,39 +8,76 @@
 <link rel="stylesheet" href="game.css">
 </head>
 <body>
-<div class="glow" aria-hidden="true"></div>
 <div id="front">
+  <svg class="fart" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+    <defs>
+      <linearGradient id="fs" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#173A86"/><stop offset=".5" stop-color="#0B1736"/><stop offset="1" stop-color="#070B14"/></linearGradient>
+      <linearGradient id="ft" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#17463A"/><stop offset="1" stop-color="#070B14"/></linearGradient>
+      <linearGradient id="fb" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#CFEAFF" stop-opacity=".30"/><stop offset="1" stop-color="#CFEAFF" stop-opacity="0"/></linearGradient>
+      <linearGradient id="fcar" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--team, #FF8A3D)"/><stop offset="1" stop-color="#0A0F1C" stop-opacity=".55"/></linearGradient>
+      <linearGradient id="ff" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#070B14" stop-opacity=".95"/><stop offset=".55" stop-color="#070B14" stop-opacity=".2"/><stop offset="1" stop-color="#070B14" stop-opacity="0"/></linearGradient>
+      <pattern id="fc" width="10" height="8" patternUnits="userSpaceOnUse"><circle cx="2" cy="3" r="1.5" fill="#3B5694"/><circle cx="7" cy="6" r="1.3" fill="#26396A"/></pattern>
+    </defs>
+    <rect width="1600" height="900" fill="url(#fs)"/>
+    <path d="M0 330 Q800 190 1600 330 V430 H0Z" fill="url(#fc)"/>
+    <path d="M0 400 Q800 290 1600 400 V450 H0Z" fill="#0C1937"/>
+    <path d="M300 0 L560 430 H460Z" fill="url(#fb)"/><path d="M1300 0 L1040 430 H1140Z" fill="url(#fb)"/><path d="M800 0 L860 430 H740Z" fill="url(#fb)" opacity=".6"/>
+    <path d="M-100 900 L420 430 H1180 L1700 900Z" fill="url(#ft)"/>
+    <path d="M420 430 H1180 M800 430 V900" stroke="#4FA88A" stroke-opacity=".3" stroke-width="3" fill="none"/>
+    <g class="fcar" transform="translate(980 470) rotate(-12)">
+      <ellipse cx="160" cy="132" rx="170" ry="16" fill="#000" opacity=".35"/>
+      <path d="M10 92 L40 52 L150 40 L210 10 L282 14 L318 58 L330 92 L318 104 H24 Z" style="fill:var(--team, #FF6A1A)"/>
+      <path d="M10 92 L40 52 L150 40 L210 10 L282 14 L318 58 L330 92 L318 104 H24 Z" fill="url(#fcar)" opacity=".5"/>
+      <path d="M160 42 L212 16 L270 19 L296 52 Z" fill="#0D1B3A"/>
+      <path d="M10 92 H330 L318 104 H24 Z" fill="#000" opacity=".35"/>
+      <circle cx="80" cy="104" r="30" fill="#14151B"/><circle cx="80" cy="104" r="13" fill="#9AA6BF"/>
+      <circle cx="262" cy="104" r="30" fill="#14151B"/><circle cx="262" cy="104" r="13" fill="#9AA6BF"/>
+      <path d="M-70 70 L8 76 L8 88 L-70 96 Z" fill="#48C6FF" opacity=".75"/>
+      <path d="M-150 74 L-70 78 L-70 90 L-150 94 Z" fill="#48C6FF" opacity=".35"/>
+    </g>
+    <circle cx="1440" cy="300" r="62" fill="#D9DEE8"/><path d="M1400 262 a62 62 0 0 1 90 6" stroke="#9AA6BF" stroke-width="8" fill="none"/>
+    <rect width="1600" height="900" fill="url(#ff)"/>
+  </svg>
+
   <header class="fhead">
     <div class="logo">
       <svg aria-hidden="true" width="40" height="40" viewBox="0 0 34 34" fill="none"><path d="M4 26 L17 5 L30 26 Z" stroke="#FF7A1A" stroke-width="3" stroke-linejoin="round"></path><circle cx="17" cy="20" r="4" fill="#3EC6FF"></circle></svg>
       RL PRACTICE HUB
     </div>
-    <div class="fwho" id="who"></div>
+    <div class="fme" id="who"></div>
   </header>
-  <main class="tiles" id="tiles">
-    <button class="tile hero" data-nav data-go="career" id="tCareer">
-      <div class="tk">CAREER</div>
-      <div class="tn" id="careerTitle">START YOUR CAREER</div>
-      <div class="tp" id="careerText">High school, college or straight into the bubble. Climb to the RLCS against bots named after the pros.</div>
-      <div class="tnext" id="careerNext"></div>
+
+  <section class="fheadline">
+    <div class="fk" id="kicker">CAREER MODE</div>
+    <h1 id="headline">VARSITY TO<br>THE RLCS</h1>
+    <p id="lede">Start in high school, college or the bubble and climb to the RLCS against bots named after the pros.</p>
+  </section>
+
+  <main class="frow" id="tiles">
+    <button class="ft hero" data-nav data-go="career" id="tCareer">
+      <span class="fcrest" id="crest"></span>
+      <span class="fbody">
+        <span class="fk">CAREER</span><span class="fn" id="careerTitle">NEW CAREER</span>
+        <span class="fnext" id="careerNext"><span class="pill">START</span>Pick your school or team</span>
+      </span>
     </button>
-    <div class="side">
-      <button class="tile" data-nav data-go="freeplay">
-        <div class="tk">TRAINING</div><div class="tn">FREE PLAY</div>
-        <div class="tp">Just you and the ball.</div>
-      </button>
-      <button class="tile" data-nav data-go="friends">
-        <div class="tk">LAN</div><div class="tn">PLAY WITH FRIENDS</div>
-        <div class="tp">Host a match with bots that your friends can join.</div>
-      </button>
-      <button class="tile quiet" data-nav data-go="rl">
-        <div class="tk">PSYONIX</div><div class="tn">ROCKET LEAGUE</div>
-        <div class="tp">Back to the normal game. F7 brings this menu back.</div>
-      </button>
-    </div>
+    <button class="ft" data-nav data-go="freeplay">
+      <svg class="ficon" width="44" height="44" viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="17" fill="none" stroke="#48C6FF" stroke-width="3"/><path d="M8 22 H36 M22 5 C14 14 14 30 22 39 M22 5 C30 14 30 30 22 39" stroke="#48C6FF" stroke-width="2" fill="none"/></svg>
+      <span class="fk">TRAINING</span><span class="fn">FREE PLAY</span><span class="fp">Just you and the ball.</span>
+    </button>
+    <button class="ft" data-nav data-go="friends">
+      <svg class="ficon" width="48" height="44" viewBox="0 0 48 44" aria-hidden="true"><circle cx="16" cy="14" r="8" fill="#48C6FF"/><circle cx="33" cy="14" r="8" fill="#48C6FF" opacity=".6"/><path d="M2 40 C3 28 9 24 16 24 C23 24 29 28 30 40Z M20 40 C21 28 27 24 33 24 C40 24 45 28 46 40Z" fill="#48C6FF" opacity=".8"/></svg>
+      <span class="fk">LAN</span><span class="fn">PLAY WITH FRIENDS</span><span class="fp">Host a match with bots your friends can join.</span>
+    </button>
+    <button class="ft quiet" data-nav data-go="rl">
+      <svg class="ficon" width="44" height="44" viewBox="0 0 44 44" aria-hidden="true"><path d="M28 8 L14 22 L28 36" stroke="#9FB0D0" stroke-width="4" fill="none" stroke-linecap="round"/></svg>
+      <span class="fk" style="color:#9FB0D0">PSYONIX</span><span class="fn">ROCKET LEAGUE</span><span class="fp">Back to the normal game. F7 brings this back.</span>
+    </button>
   </main>
-  <footer class="hints"><span><b>A</b> Select</span><span><b>B</b> Rocket League</span><span><b>F7</b> This menu</span></footer>
+
+  <footer class="fhints"><span><i class="gl ga">A</i>Select</span><span><i class="gl gb">B</i>Rocket League</span><span><i class="gl gm">F7</i>This menu</span></footer>
 </div>
+<script src="crest.js"></script>
 <script src="game.js"></script>
 </body>
 </html>

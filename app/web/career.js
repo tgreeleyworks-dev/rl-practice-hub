@@ -15,7 +15,7 @@ const api = {
 const inGame = () => typeof window.rlph === "function";
 const toPlugin = (m) => { if (inGame()) window.rlph(m); };
 
-const TABS = [["home", "HOME"], ["schedule", "SCHEDULE"], ["team", "MY TEAM"], ["offers", "OFFERS"], ["standings", "STANDINGS"], ["scene", "PRO SCENE"]];
+const TABS = [["home", "CENTRAL"], ["inbox", "INBOX"], ["offers", "OFFERS"], ["team", "SQUAD"], ["schedule", "CALENDAR"], ["standings", "STANDINGS"], ["scene", "PRO SCENE"]];
 const START_CARDS = [
   { key: "hs", k: "THE LONG ROAD", n: "HIGH SCHOOL", p: "Make your school's varsity trio and win your league. Good seasons bring scholarship offers from colleges.",
     li: ["Fictional schools and leagues", "Bots start around Gold to Platinum", "Two years, then college or the bubble"], f: "SLOWEST CLIMB · MOST STORY" },
@@ -28,6 +28,8 @@ const START_CARDS = [
 let V = null;              // the career view
 let tab = "home";
 let selOffer = null;
+let selMail = null;
+let readSent = false;      // inbox marked read for this visit
 let busy = false;
 let lastJson = "";
 let dismissed = null;      // result already closed (per game)
@@ -122,6 +124,7 @@ function render() {
   const el = keep && $(`[data-key="${CSS.escape(keep)}"]`);
   if (el) el.focus({ preventScroll: true });
   else if (padMode && !$("#layer .modal")) firstNav()?.focus();
+  markPad();
 }
 
 function renderNew() {
@@ -165,23 +168,55 @@ function renderNew() {
     <button class="back" data-nav data-key="back-rl" onclick="backToGame()">BACK TO ROCKET LEAGUE</button>`;
 }
 
+const G = (k, label) => `<span class="glyph g-${k}">${label || k}</span>`;
+const AV_COLORS = ["#FFC93C", "#4FA8FF", "#5FD36A", "#FF8A3D", "#B9A2FF", "#48C6FF", "#FF5C5C", "#E9EEF7"];
+const avatar = (name) => {
+  const n = String(name || "?");
+  const ini = n.replace(/^Coach\s+/, "").replace(/[^A-Za-z0-9 ]/g, "").split(/\s+/).filter(Boolean).map((w) => w[0]).join("").slice(0, 2).toUpperCase() || "?";
+  return `<span class="av" style="background:${AV_COLORS[crestHash(n) % AV_COLORS.length]}">${esc(ini)}</span>`;
+};
+
 function renderCareer() {
   $("#top").hidden = false;
   const offers = V.offers || [];
-  $("#tabs").innerHTML = TABS.map(([k, n]) => `<button data-nav data-key="tab-${k}" data-tab="${k}" class="${tab === k ? "on" : ""}">${n}${k === "offers" && offers.length ? ` <span class="count">${offers.length}</span>` : ""}</button>`).join("");
-  $$("[data-tab]").forEach((b) => (b.onclick = () => { tab = b.dataset.tab; render(); }));
-  const initials = (V.player.name || "?").replace(/[^A-Za-z0-9]/g, "").slice(0, 2).toUpperCase() || "?";
-  const evName = V.event?.name || (V.school ? V.school.name : "Choose your next step");
-  const top = V.school ? `${V.school.tier === "hs" ? "HIGH SCHOOL" : "COLLEGE"} · YEAR ${V.school.year}` : `${esc(V.season.label)} · ${esc(V.player.region)}`;
-  $("#who").innerHTML = `<div><div class="label">${top}</div><div class="ev">${esc(evName)}</div></div><div class="avatar" title="${esc(V.player.name)}">${esc(initials)}</div>`;
-  const screens = { home, schedule, team, offers: offersScreen, standings, scene };
-  $("#main").innerHTML = screens[tab]();
+  const team = V.team || {};
+  const [c1, c2] = CREST_COLORS[crestHash(team.name || "") % CREST_COLORS.length];
+  document.documentElement.style.setProperty("--team", c1);
+  document.documentElement.style.setProperty("--team2", c2);
+  const sub = V.school ? `${esc(V.school.league)} · ${V.school.tier === "hs" ? "Varsity" : "College"} · Year ${V.school.year}`
+    : `${esc(V.tier_name)} · ${esc(V.season.label)} · ${esc(V.player.region)}`;
+  $("#club").innerHTML = `${team.name ? crest(team.name, 44) : ""}<div><b>${esc((team.name || "No team").toUpperCase())}</b><span>${sub}</span></div>`;
+  const count = { inbox: V.unread || 0, offers: offers.length };
+  $("#tabs").innerHTML = TABS.map(([k, n]) => `<button data-nav data-key="tab-${k}" data-tab="${k}" class="${tab === k ? "on" : ""}">${n}${count[k] ? ` <span class="count">${count[k]}</span>` : ""}</button>`).join("");
+  $$("[data-tab]").forEach((b) => (b.onclick = () => { tab = b.dataset.tab; readSent = false; render(); }));
+  const when = V.round ? `${esc(V.event?.name?.split(" · ").pop() || "")} · Week ${Math.min(V.round.n, V.round.of)} of ${V.round.of}` : esc(V.event?.name || "Off-season");
+  const playing = V.game?.state === "playing" || V.game?.state === "loading";
+  $("#who").innerHTML = `<div class="date"><b>${esc(V.calendar?.date || "")}</b><span>${when}</span></div>
+    <button class="adv" data-nav data-key="adv" id="advBtn" ${playing ? "disabled" : ""}>${G("M", "☰")}<span>${V.series ? "MATCH DAY" : V.event ? "ADVANCE" : "DECIDE"}</span></button>`;
+  $("#advBtn").onclick = () => topAdvance();
+  const screens = { home: central, inbox: inboxScreen, team: squad, offers: offersScreen, schedule, standings, scene };
+  $("#main").innerHTML = (screens[tab] || central)();
   wire();
-  $("#hints").innerHTML = `<span><b>A</b> Select</span><span><b>B</b> Back</span><span><b>LB / RB</b> Tabs</span>
-    ${V.series ? "<span><b>Y</b> Sim series</span><span><b>START</b> Play</span>" : ""}
+  if (tab === "inbox" && V.unread && !readSent) { readSent = true; api.post("career/read"); }
+  const items = (V.news || []).slice(0, 10);
+  $("#ticker").hidden = !items.length;
+  if (items.length) {
+    const run = items.map((n) => `<span>${esc(n.text)}</span>`).join("");
+    $("#ticker").innerHTML = `<div class="live">NEWS</div><div class="run">${run}${run}</div>`;
+  }
+  $("#hints").innerHTML = `<span>${G("A")}Select</span><span>${G("B")}Back</span><span>${G("LB")}${G("RB")}Tabs</span>
+    ${V.series ? `<span>${G("Y")}Sim match</span><span>${G("M", "☰")}Play</span>` : V.event ? `<span>${G("M", "☰")}Advance</span>` : ""}
     <span class="credit">Pro data: Liquipedia (CC-BY-SA)</span>
     <button class="back" data-nav data-key="back-rl" data-act="hide">BACK TO ROCKET LEAGUE</button>`;
   $$("#hints [data-act]").forEach((b) => (b.onclick = () => backToGame()));
+}
+
+// the Advance button: on match day it takes you to the match; otherwise it moves the calendar on
+function topAdvance() {
+  if (V.game?.state === "playing" || V.game?.state === "loading") return;
+  if (V.series) { tab = "home"; render(); $('[data-key="h-play"]')?.focus(); return; }
+  if (V.event) return advance();
+  tab = "offers"; render();
 }
 
 // one handler for every data-act button
@@ -195,6 +230,8 @@ function wire() {
       else if (a === "game") backToGame();
       else if (a === "goto") { tab = id; render(); }
       else if (a === "offer") { selOffer = id; tab = "offers"; render(); }
+      else if (a === "mail") { selMail = id; tab = "inbox"; render(); }
+      else if (a === "mailoffer") { selOffer = id; tab = "offers"; render(); }
       else if (a === "accept") act("offer", { id, accept: true }).then((r) => { if (r.ok) { selOffer = null; tab = "home"; render(); toast("Done. Welcome to your new team."); } });
       else if (a === "decline") act("offer", { id, accept: false }).then(() => { selOffer = null; });
       else if (a === "reach") act("reach_out", { id });
@@ -214,46 +251,6 @@ function pips(s) {
   out += `<span style="background:none;width:10px"></span>`;
   for (let i = 0; i < need; i++) out += `<span class="${i < s.losses ? "l" : ""}"></span>`;
   return `<div class="series-pips" aria-label="Series ${s.wins}-${s.losses}">${out}</div>`;
-}
-
-function matchCard() {
-  const s = V.series, g = V.game || {};
-  const team = V.team;
-  const mates = (team.players || []).map((p) => esc(p.name)).join(" · ");
-  if (!V.event) {
-    return `<section class="match"><div class="tagrow">${tierTag()}<span>DECISION TIME</span></div>
-      <div class="versus"><div class="side"><div class="name">PICK YOUR NEXT STEP</div><div class="muted">Your offers are waiting.</div></div></div>
-      <div class="actions"><button class="btn big" data-nav data-key="h-offers" data-act="goto" data-id="offers">SEE OFFERS</button></div></section>`;
-  }
-  if (!s) {
-    const inEv = V.event.in_event;
-    const short = (team.players || []).length < 3;
-    return `<section class="match"><div class="tagrow">${tierTag()}<span>${esc(V.event.name)}</span></div>
-      <div class="versus"><div class="side"><div class="name">${inEv ? "BETWEEN ROUNDS" : "NOT IN THIS EVENT"}</div>
-      <div class="muted">${inEv ? "Simulate the other series to reach your next match." : "You didn't make it into this one. Simulate it and get ready for the next."}</div></div></div>
-      <div class="actions"><button class="btn big" data-nav data-key="h-adv" data-act="advance">CONTINUE</button>
-      ${short && V.tier === "bubble" ? `<button class="btn ghost" data-nav data-key="h-find" data-act="goto" data-id="offers">FIND TEAMMATES</button>` : ""}</div></section>`;
-  }
-  const opp = s.opponent;
-  const live = g.state === "playing" && g.live;
-  const status = g.state === "loading" ? "LOADING THE MATCH…" : live ? `LIVE · GAME ${g.game_no} · ${live.score[0]}-${live.score[1]}` :
-    `${esc(s.label)} · BEST OF ${s.bo} · GAME ${s.game_no}`;
-  const short = (team.players || []).length < 3;
-  return `<section class="match" aria-label="Next match">
-    <div class="tagrow">${tierTag()}<span>${status}</span><span class="faint">${esc(V.event.name)}</span></div>
-    <div class="versus">
-      <div class="side"><div class="name">${esc(team.name)}</div><div class="muted">${mates}</div>${pips(s)}</div>
-      <div class="vs">VS</div>
-      <div class="side r"><div class="name">${esc(opp.name)}</div><div class="muted">${(opp.players || []).map((p) => esc(p.name)).join(" · ")}</div>
-      <div class="muted" style="font-size:13px">Bots at ${esc((opp.players || []).map((p) => p.rank).join(" / "))}</div></div>
-    </div>
-    <div class="actions">
-      ${g.state === "playing" || g.state === "loading"
-        ? `<button class="btn big" data-nav data-key="h-game" data-act="game">BACK TO GAME</button>`
-        : `<button class="btn big" data-nav data-key="h-play" data-act="play" ${short ? "disabled" : ""}>${s.game_no > 1 ? "PLAY GAME " + s.game_no : "PLAY MATCH"}</button>
-           <button class="btn ghost" data-nav data-key="h-sim" data-act="sim">SIM</button>`}
-      <div class="note">${short ? "You need two teammates: check Offers." : s.games.length ? "Games: " + fmtGames(s.games) : esc(V.event.maps?.slice(0, 3).join(" · ") || "")}</div>
-    </div></section>`;
 }
 
 function pathPanel() {
@@ -296,17 +293,133 @@ function newsKey(t) {
 }
 const newsList = (items) => `<div class="news">${items.map((n) => { const [k, c] = newsKey(n.text); return `<div><span class="k" style="color:${c}">${k}</span><span>${esc(n.text)}</span></div>`; }).join("")}</div>`;
 
-function home() {
-  const offers = V.offers || [];
-  return `<div class="grid-home">
-    <div class="col">${matchCard()}${pathPanel()}${statsRow()}</div>
-    <aside class="col">
-      <section class="panel" aria-label="Offers"><div class="head"><h2>OFFERS</h2><button class="link" data-nav data-key="h-all" data-act="goto" data-id="offers">See all</button></div>
-        ${offers.length ? offers.slice(0, 3).map((o) => offerRow(o)).join("") : `<div class="empty">No offers yet. Results get you noticed.</div>`}</section>
-      <section class="panel" style="flex:1" aria-label="News"><div class="head"><h2>NEWS</h2><span class="credit">Pro scene: Liquipedia</span></div>
-        ${newsList((V.news || []).slice(0, 7))}</section>
-    </aside></div>`;
+// ------------------------------------------------------------------ central hub
+const ARENA = `<svg class="art" viewBox="0 0 740 650" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><defs>
+  <linearGradient id="aSky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#14306E"/><stop offset=".55" stop-color="#0B1530"/><stop offset="1" stop-color="#070B14"/></linearGradient>
+  <linearGradient id="aTurf" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1B4A3A"/><stop offset="1" stop-color="#0A1A16"/></linearGradient>
+  <linearGradient id="aBeam" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#BFE4FF" stop-opacity=".35"/><stop offset="1" stop-color="#BFE4FF" stop-opacity="0"/></linearGradient>
+  <linearGradient id="aFade" x1="0" y1="0" x2="0" y2="1"><stop offset=".3" stop-color="#070B14" stop-opacity="0"/><stop offset="1" stop-color="#070B14" stop-opacity=".92"/></linearGradient>
+  <pattern id="aCrowd" width="9" height="7" patternUnits="userSpaceOnUse"><circle cx="2" cy="3" r="1.4" fill="#3B5694"/><circle cx="6.5" cy="5" r="1.2" fill="#2A3F70"/></pattern></defs>
+  <rect width="740" height="650" fill="url(#aSky)"/><path d="M0 250 Q370 150 740 250 V330 H0 Z" fill="url(#aCrowd)" opacity=".9"/>
+  <path d="M0 300 Q370 215 740 300 V340 H0Z" fill="#0D1A38"/><path d="M90 0 L220 330 H160 Z" fill="url(#aBeam)"/><path d="M650 0 L520 330 H580 Z" fill="url(#aBeam)"/>
+  <circle cx="90" cy="10" r="14" fill="#E8F4FF"/><circle cx="650" cy="10" r="14" fill="#E8F4FF"/><path d="M-40 650 L170 330 H570 L780 650 Z" fill="url(#aTurf)"/>
+  <path d="M170 330 H570 M370 330 V650 M60 500 H680" stroke="#4FA88A" stroke-opacity=".35" stroke-width="2" fill="none"/>
+  <ellipse cx="370" cy="470" rx="120" ry="38" stroke="#4FA88A" stroke-opacity=".35" stroke-width="2" fill="none"/>
+  <rect width="740" height="650" fill="url(#aFade)"/></svg>`;
+
+const formDots = (f) => `<div class="form">${(f || []).map((x) => `<i class="${x === "W" ? "w" : "l"}">${x}</i>`).join("")}</div>`;
+const stLine = (st) => !st ? "" : `${st.w}–${st.l}${st.pos ? ` · ${placeWord(st.pos)} in league` : ""}`;
+const placeWord = (n) => n + (["th", "st", "nd", "rd"][(n % 100 - 20) % 10] || ["th", "st", "nd", "rd"][n % 100] || "th");
+
+function heroTile() {
+  const s = V.series, g = V.game || {}, team = V.team || {};
+  const short = (team.players || []).length < 3;
+  let stage, body;
+  if (!V.event) {
+    stage = `<span class="chip">DECISION</span>YOUR NEXT STEP`;
+    body = `<div class="vsrow" style="grid-template-columns:1fr"><div class="vteam">${team.name ? crest(team.name, 120) : ""}
+      <div class="n">PICK YOUR NEXT STEP</div><div class="r">Offers are waiting in your inbox.</div></div></div>
+      <div class="mfoot"><button class="play" data-nav data-key="h-offers" data-act="goto" data-id="offers">${G("A")}<span>SEE OFFERS</span></button></div>`;
+  } else if (!s) {
+    const inEv = V.event.in_event;
+    stage = `<span class="chip">${inEv ? "BETWEEN ROUNDS" : "WATCHING"}</span>${esc(V.event.name)}`;
+    body = `<div class="vsrow" style="grid-template-columns:1fr"><div class="vteam">${team.name ? crest(team.name, 120) : ""}
+      <div class="n">${inEv ? "NEXT MATCH NOT SET" : "NOT IN THIS EVENT"}</div>
+      <div class="r">${inEv ? "Advance to play out the other series." : "Advance through it and get ready for the next one."}</div></div></div>
+      <div class="mfoot"><button class="play" data-nav data-key="h-adv" data-act="advance">${G("M", "☰")}<span>ADVANCE</span></button>
+      ${short && V.tier === "bubble" ? `<button class="simb" data-nav data-key="h-find" data-act="goto" data-id="offers">FIND TEAMMATES</button>` : ""}</div>`;
+  } else {
+    const opp = s.opponent || {};
+    const live = g.state === "playing" && g.live;
+    const label = /^Week \d+/.test(s.label) ? s.label.toUpperCase() : esc(s.label.toUpperCase());
+    stage = live ? `<span class="chip live">LIVE</span>GAME ${g.game_no} · ${live.score[0]}–${live.score[1]}`
+      : g.state === "loading" ? `<span class="chip live">LOADING</span>GAME ${s.game_no}`
+      : `<span class="chip">${esc(label)}</span>BEST OF ${s.bo} · GAME ${s.game_no} · ${esc(V.event.name)}`;
+    const series = s.games.length ? `Series ${s.wins}–${s.losses} · ${fmtGames(s.games)}` : "";
+    body = `<div class="vsrow">
+      <div class="vteam">${crest(team.name, 128)}<div class="n">${esc(team.name)}</div><div class="r">${stLine(s.you_st)}</div>${formDots(s.you_st?.form)}</div>
+      <div class="vtxt">VS</div>
+      <div class="vteam">${crest(opp.name, 128)}<div class="n">${esc(opp.name)}</div><div class="r">${stLine(s.opp_st)}</div>${formDots(s.opp_st?.form)}</div></div>
+      <div class="mfoot">${g.state === "playing" || g.state === "loading"
+        ? `<button class="play" data-nav data-key="h-game" data-act="game">${G("A")}<span>BACK TO GAME</span></button>`
+        : `<button class="play" data-nav data-key="h-play" data-act="play" ${short ? "disabled" : ""}>${G("A")}<span>${s.game_no > 1 ? "PLAY GAME " + s.game_no : "PLAY MATCH"}</span></button>
+           <button class="simb" data-nav data-key="h-sim" data-act="sim">${G("Y")}SIM</button>`}
+        <div class="mapnote">${short ? "You need two teammates: check Offers." : series ? esc(series) : `Map pool<b>${esc(V.event.maps?.[0] || "")}</b>`}
+          ${!short ? `Bots: ${esc((opp.players || []).map((p) => p.rank).join(" · "))}` : ""}</div></div>`;
+  }
+  return `<section class="tile hero" aria-label="Next match">${ARENA}<div class="body"><div class="stage">${stage}</div>${body}</div></section>`;
 }
+
+function inboxTile() {
+  const mails = (V.inbox || []).slice(0, 3);
+  return `<section class="tile" aria-label="Inbox"><div class="th"><h3>INBOX</h3><em>${V.unread ? `${V.unread} unread` : "All read"}</em></div>
+    ${mails.length ? mails.map((m) => mailRow(m)).join("") : `<div class="empty">No messages yet.</div>`}</section>`;
+}
+const mailRow = (m, sel) => `<button class="msg ${sel ? "sel" : ""}" data-nav data-key="mail-${m.id}" data-act="mail" data-id="${m.id}">
+  <span class="dot ${m.read ? "read" : ""}"></span>${avatar(m.from)}<div style="min-width:0"><b>${esc(m.from)}<span class="role">${esc(m.role || "")}</span></b><p>${esc(m.text)}</p></div></button>`;
+
+function objectivesTile() {
+  const obs = V.objectives || [];
+  const who = V.tier === "pro" ? "Org's goals" : V.tier === "bubble" ? "Team goals" : `${esc(V.coach || "Coach")}'s goals`;
+  return `<section class="tile" aria-label="Objectives"><div class="th"><h3>OBJECTIVES</h3><em>${who}</em></div>
+    ${obs.map((o) => `<div class="obj"><div class="t">${esc(o.text)}<span>${esc(o.value)}</span></div><div class="pbar"><i class="${o.state}" style="width:${Math.max(2, o.pct)}%"></i></div></div>`).join("")}</section>`;
+}
+
+const FIG_SKIN = ["#F2C9A6", "#E6B48E", "#B98563", "#8D5A3B", "#F5D6BA", "#6B4428"];
+function figure(name, you) {
+  const skin = FIG_SKIN[crestHash(name + "s") % FIG_SKIN.length];
+  return `<svg class="fig" viewBox="0 0 70 62" aria-hidden="true"><circle cx="35" cy="20" r="14" fill="${skin}"/>
+    <path d="M10 62 C12 42 24 36 35 36 C46 36 58 42 60 62Z" fill="${you ? "#FF6A1A" : "var(--team)"}"/><path d="M28 36 L35 46 L42 36" fill="none" stroke="${you ? "#FFD9C0" : "var(--team2)"}" stroke-width="3"/></svg>`;
+}
+const ROLES = ["STRIKER", "PLAYMAKER", "ANCHOR"];
+function playerCards(big) {
+  const ps = (V.team?.players || []).slice().sort((a, b) => (b.you ? 1 : 0) - (a.you ? 1 : 0));
+  const cards = ps.map((p, i) => `<div class="pcard ${p.you ? "you" : ""}"><div class="ovr">${esc(p.rank)}<small>RANK</small></div>
+    ${figure(p.name, p.you)}<div class="tagn">${esc(p.name)}</div><div class="role">${p.you ? "YOU · " : ""}${ROLES[i % 3]}</div>
+    ${big ? `<div class="meta">Rating ${p.rating}</div>` : ""}</div>`);
+  while (cards.length < 3) cards.push(`<button class="pcard open" data-nav data-act="goto" data-id="offers">OPEN SPOT<br>Find a teammate</button>`);
+  return cards.join("");
+}
+const squadTile = () => `<section class="tile" aria-label="Squad"><div class="th"><h3>SQUAD</h3><em>${esc(V.team?.name ? (V.school ? "Varsity trio" : "Your trio") : "No team")}</em></div>
+  <div class="pcards">${playerCards(false)}</div></section>`;
+
+function tableTile() {
+  const ev = V.event;
+  let rows = [], note = "", head = "STANDINGS";
+  if (ev && ev.kind === "league") {
+    rows = (ev.records || []).map((r) => ({ team: r.team, v: `${r.w}–${r.l}`, you: r.you }));
+    note = "Top 4 make the finals";
+  } else {
+    rows = (V.standings || []).map((r) => ({ team: r.team, v: `${r.points}`, you: r.you }));
+    head = "RLCS POINTS"; note = `${esc(V.player.region)} · top teams go to the Major`;
+  }
+  const mine = rows.findIndex((r) => r.you);
+  let show = rows.slice(0, 5).map((r, i) => [i, r]);
+  if (mine >= 5) show = [...rows.slice(0, 3).map((r, i) => [i, r]), [mine, rows[mine]]];
+  const cutAt = ev?.kind === "league" ? 4 : null;
+  return `<section class="tile" aria-label="Standings"><div class="th"><h3>${head}</h3><em>${note}</em></div>
+    ${rows.length ? `<table class="mini">${show.map(([i, r]) => `<tr class="${r.you ? "me" : ""} ${cutAt && i === cutAt ? "cut" : ""}"><td class="p">${i + 1}</td>
+      <td><div class="tn">${crest(r.team, 20)}<span>${esc(r.team)}</span></div></td><td class="v">${esc(r.v)}</td></tr>`).join("")}</table>` : `<div class="empty">No standings yet.</div>`}</section>`;
+}
+
+const central = () => `<div class="central">${heroTile()}${inboxTile()}${objectivesTile()}${squadTile()}${tableTile()}</div>`;
+
+function inboxScreen() {
+  const mails = V.inbox || [];
+  const m = mails.find((x) => x.id === selMail) || mails[0];
+  const offer = m?.offer && (V.offers || []).find((o) => o.id === m.offer);
+  return `<div class="inbox">
+    <section class="tile list" aria-label="Messages"><div class="th" style="padding-top:12px"><h3>INBOX</h3><em>${mails.length} messages</em></div>
+      ${mails.length ? mails.map((x) => mailRow(x, m && x.id === m.id)).join("") : `<div class="empty">No messages yet.</div>`}</section>
+    <section class="letter" aria-label="Message">${m ? `<div class="from">${avatar(m.from)}<div><b>${esc(m.from)}</b><span class="muted">${esc(m.role || "")}</span></div></div>
+      <p>${esc(m.text)}</p>
+      ${offer ? `<div class="actions"><button class="btn" data-nav data-key="mo-open" data-act="mailoffer" data-id="${offer.id}">VIEW OFFER</button></div>`
+        : m.offer ? `<div class="muted">This offer has expired or was answered.</div>` : ""}` : `<div class="empty">Results, offers and your coach's notes land here.</div>`}</section></div>`;
+}
+
+const squad = () => `<div class="col">
+  <div class="squad">${playerCards(true)}</div>${statsRow()}${pathPanel()}
+  ${historyBlock()}</div>`;
 
 function offersScreen() {
   const offers = V.offers || [];
@@ -336,8 +449,8 @@ function offersScreen() {
         <div class="t"><b>${esc(p.name)}</b><span>Free agent · ${esc(p.rank)}</span></div>
         ${p.asked ? `<span class="faint" style="font-size:12px">Messaged</span>` : `<button class="btn small" data-nav data-key="r-${esc(p.id)}" data-act="reach" data-id="${esc(p.id)}">Message</button>`}</div>`).join("");
   return `<div class="grid-offers">
-    <section class="col" style="gap:12px" aria-label="Inbox"><h2>INBOX</h2>
-      ${offers.length ? offers.map((x) => offerRow(x, o && x.id === o.id)).join("") : `<div class="empty">Empty for now.</div>`}
+    <section class="col" style="gap:12px" aria-label="Offers"><h2>OFFERS</h2>
+      ${offers.length ? offers.map((x) => offerRow(x, o && x.id === o.id)).join("") : `<div class="empty">None on the table.</div>`}
       ${out.sent.length ? `<div class="label" style="margin-top:10px">Messages sent</div>${out.sent.slice().reverse().map((s) => `<div class="row" style="background:var(--panel)"><div class="t"><b>${esc(s.name)}</b></div><span style="font-size:13px;color:${state[s.state][1]}">${state[s.state][0]}</span></div>`).join("")}` : ""}
     </section>
     <section class="detail" aria-label="Offer">${detail}</section>
@@ -369,21 +482,14 @@ function schedule() {
       ${ms.length ? ms.map(mrow).join("") : `<div class="empty">No matches yet.</div>`}</section></div>`;
 }
 
-function team() {
-  const t = V.team;
+function historyBlock() {
   const hist = (V.history || []).slice().reverse();
-  return `<div class="col">
-    <div class="head" style="display:flex;justify-content:space-between;align-items:baseline"><h2 style="font-size:40px">${esc(t.name || "No team")}</h2>
-      <span class="muted">${esc(V.tier_name)}${t.rating ? ` · team rating ${t.rating}` : ""}</span></div>
-    <div class="three">${(t.players || []).map((p) => `<div class="player ${p.you ? "you" : ""}"><div class="label">${p.you ? "YOU" : "TEAMMATE"}</div>
-      <div class="n">${esc(p.name)}</div><div class="muted">${esc(p.rank)} · rating ${p.rating}</div></div>`).join("")}
-      ${Array.from({ length: Math.max(0, 3 - (t.players || []).length) }, () => `<div class="player" style="border:1px dashed #3A4766"><div class="label">OPEN SPOT</div><div class="n faint">—</div><button class="link" style="text-align:left" data-nav data-act="goto" data-id="offers">Find a teammate</button></div>`).join("")}</div>
-    <div class="two">
+  return `<div class="two">
       <section class="panel"><h2>CAREER HISTORY</h2>${hist.length ? `<table><tr><th>Season</th><th>Event</th><th>Team</th><th class="num">Place</th></tr>
         ${hist.map((h) => `<tr><td>${h.season}</td><td>${esc(h.event)}</td><td>${esc(h.team)}</td><td class="num">${esc(h.place)}</td></tr>`).join("")}</table>` : `<div class="empty">Your story starts now.</div>`}</section>
       <section class="panel"><h2>TITLES</h2>${V.player.titles.length ? V.player.titles.map((x) => `<div class="row" style="background:var(--panel2)"><div class="ic pro">WIN</div><div class="t"><b>${esc(x)}</b></div></div>`).join("") : `<div class="empty">None yet.</div>`}
         <div style="margin-top:auto"><button class="btn small" data-nav data-key="t-retire" data-act="retire">NEW CAREER</button></div></section>
-    </div></div>`;
+    </div>`;
 }
 
 function standings() {
@@ -514,8 +620,15 @@ document.addEventListener("keydown", (e) => {
   if (!typing && (e.key === "PageDown" || e.key === "e")) return cycleTab(1);
 });
 document.addEventListener("mousemove", () => { padMode = false; $$(".pad-focus").forEach((x) => x.classList.remove("pad-focus")); });
-document.addEventListener("focusin", (e) => { if (padMode) e.target.classList?.add("pad-focus"); });
-document.addEventListener("focusout", (e) => e.target.classList?.remove("pad-focus"));
+// The controller highlight is set by hand after every move: the page drawn in the game is never the
+// focused window, so focus events (and :focus-visible) don't fire there.
+function markPad() {
+  const el = padMode && document.activeElement?.matches?.("[data-nav]") ? document.activeElement : null;
+  $$(".pad-focus").forEach((x) => x !== el && x.classList.remove("pad-focus"));
+  el?.classList.add("pad-focus");
+}
+document.addEventListener("focusin", markPad);
+document.addEventListener("focusout", () => setTimeout(markPad));
 
 // gamepad: A select, B back, X -, Y sim, LB/RB tabs, Start play, d-pad / left stick move
 const held = {};
@@ -524,8 +637,10 @@ let stickAt = 0;
 window.rlphPad = (b) => {
   padMode = true;
   ({ a: press, b: back, y: () => V?.series && sim(), lb: () => cycleTab(-1), rb: () => cycleTab(1),
-     start: () => V?.series && play(), up: () => move("up"), down: () => move("down"),
+     start: () => (V?.series ? play() : V?.event && advance()), up: () => move("up"), down: () => move("down"),
      left: () => stepSelect(-1) || move("left"), right: () => stepSelect(1) || move("right") })[b]?.();
+  markPad();
+  setTimeout(markPad, 50);   // after any re-render the action caused
 };
 window.rlphShown = () => load(true);
 
@@ -539,7 +654,7 @@ function poll(t) {
     edge(3, () => V?.series && sim());
     edge(4, () => cycleTab(-1));
     edge(5, () => cycleTab(1));
-    edge(9, () => V?.series && play());
+    edge(9, () => (V?.series ? play() : V?.event && advance()));
     edge(12, () => move("up"));
     edge(13, () => move("down"));
     edge(14, () => stepSelect(-1) || move("left"));

@@ -1,24 +1,45 @@
-/* front menu shown inside Rocket League (game.html) */
-#front { position: relative; height: 100vh; display: flex; flex-direction: column; padding: 5vh 5vw 3vh; gap: 4vh; }
-.fhead { display: flex; align-items: center; }
-.fhead .logo { font-size: 34px; }
-.fwho { margin-left: auto; text-align: right; font-family: var(--display); font-size: 22px; font-weight: 700; letter-spacing: 1px; }
-.fwho .label { font-family: var(--body); font-weight: 500; }
-.tiles { flex: 1; min-height: 0; display: grid; grid-template-columns: 1.5fr 1fr; gap: 28px; }
-.side { display: grid; grid-template-rows: 1fr 1fr 1fr; gap: 28px; min-height: 0; }
-.tile { text-align: left; border: 1px solid #232D44; border-radius: 12px; padding: 30px 34px; display: flex; flex-direction: column; gap: 10px;
-  background: linear-gradient(130deg, #141B2C 0%, #0F1522 70%); color: var(--text); transition: transform .12s ease, border-color .12s ease; min-height: 0; overflow: hidden; }
-.tile:hover, .tile:focus { border-color: var(--cyan); transform: translateY(-2px); }
-.tile:focus { outline: 3px solid var(--cyan); outline-offset: 3px; }
-.tile .tk { font-size: 13px; letter-spacing: 2px; color: var(--cyan); font-weight: 600; }
-.tile .tn { font-family: var(--display); font-weight: 800; font-size: 44px; letter-spacing: 1.5px; line-height: 1; }
-.tile .tp { color: var(--muted); font-size: 16px; line-height: 1.45; max-width: 640px; }
-.tile.hero { justify-content: flex-end; padding: 48px 52px; position: relative;
-  background: radial-gradient(700px 420px at 85% 0%, rgba(255,122,26,.22), transparent 70%), linear-gradient(140deg, #182036 0%, #0F1522 75%); }
-.tile.hero .tk { color: var(--orange); }
-.tile.hero .tn { font-size: 84px; }
-.tile.hero .tp { font-size: 19px; }
-.tile.quiet { background: #0D1320; }
-.tnext { margin-top: 18px; display: flex; gap: 14px; align-items: center; font-family: var(--display); font-size: 24px; font-weight: 700; letter-spacing: 1px; }
-.tnext:empty { display: none; }
-.tnext .pill { background: var(--orange); color: #120800; border-radius: 4px; padding: 4px 12px; font-size: 18px; }
+/* front menu shown inside Rocket League (game.html). Sized in vw so it fills any game resolution
+   the same way (the design is 1600 wide: 16px = 1vw). */
+#front { position: fixed; inset: 0; overflow: hidden; background: #070B14; }
+.fart { position: absolute; inset: 0; width: 100%; height: 100%; }
+.fhead { position: absolute; left: 3vw; right: 3vw; top: 2.2vw; display: flex; align-items: center; }
+.fhead .logo { font-size: 1.9vw; gap: .9vw; }
+.fhead .logo svg { width: 2.5vw; height: 2.5vw; }
+.fme { margin-left: auto; display: flex; align-items: center; gap: .9vw; text-align: right; }
+.fme b { display: block; font-family: var(--display); font-size: 1.4vw; line-height: 1; letter-spacing: 1px; }
+.fme span { font-size: .75vw; color: #9FB0D0; }
+.fme .av { width: 3vw; height: 3vw; border-radius: 50%; background: var(--orange); color: #140800; display: flex; align-items: center; justify-content: center;
+  font-family: var(--display); font-weight: 800; font-size: 1.25vw; }
+
+.fheadline { position: absolute; left: 3vw; top: 9.4vw; max-width: 50vw; }
+.fk { display: block; font-size: .8vw; letter-spacing: .13vw; color: var(--cyan); font-weight: 700; }
+.fheadline .fk { font-size: .85vw; color: #FFC93C; }
+.fheadline h1 { margin: .5vw 0 0; font-family: var(--display); font-style: italic; font-weight: 800; font-size: 6vw; line-height: .92; letter-spacing: 1px; text-transform: uppercase; }
+.fheadline p { font-size: 1.07vw; color: #C9D4EA; margin: .9vw 0 0; max-width: 36vw; line-height: 1.5; }
+
+.frow { position: absolute; left: 3vw; right: 3vw; bottom: 5.25vw; height: 18.75vw; display: grid; grid-template-columns: 2fr 1fr 1fr 1fr; gap: 1vw; padding: 0; overflow: visible; }
+.ft { all: unset; box-sizing: border-box; cursor: pointer; border-radius: 6px; position: relative; overflow: hidden; padding: 1.4vw 1.5vw; display: flex; flex-direction: column;
+  justify-content: flex-end; gap: .4vw; background: linear-gradient(170deg, rgba(24,34,60,.92), rgba(10,15,28,.96)); border: 1px solid #24304E; color: var(--text);
+  transition: transform .12s ease, border-color .12s ease, outline-color .12s ease; outline: 3px solid transparent; outline-offset: 3px; }
+.ft:hover, .ft.sel { border-color: #3A62C8; outline-color: var(--cyan); transform: translateY(-3px); }
+.ft .fn { display: block; font-family: var(--display); font-weight: 800; font-size: 2.25vw; line-height: 1; letter-spacing: 1px; }
+.ft .fp { display: block; font-size: .88vw; color: #B4C1DA; line-height: 1.4; }
+.ft .ficon { position: absolute; right: 1.25vw; top: 1.25vw; width: 2.75vw; height: auto; opacity: .9; }
+.ft.quiet { background: linear-gradient(170deg, rgba(16,22,36,.92), rgba(8,12,22,.96)); }
+.ft.hero { flex-direction: row; align-items: flex-end; justify-content: flex-start; gap: 1.4vw;
+  background: linear-gradient(120deg, color-mix(in srgb, var(--team, #1E5BFF) 75%, #0F1D45) 0%, #0F1D45 55%, #0A1124 100%); border-color: #3A62C8; }
+.ft.hero .fk { color: #FFC93C; }
+.ft.hero .fn { font-size: 3.9vw; text-transform: uppercase; }
+.fcrest { flex: none; display: flex; }
+.fcrest svg { width: 7.5vw; height: auto; filter: drop-shadow(0 .4vw .8vw rgba(0,0,0,.45)); }
+.fbody { display: flex; flex-direction: column; gap: .3vw; min-width: 0; }
+.fnext { display: flex; white-space: nowrap; overflow: hidden; align-items: center; gap: .6vw; margin-top: .6vw; font-family: var(--display); font-weight: 700; font-size: 1.35vw; letter-spacing: .5px; }
+.fnext:empty { display: none; }
+.fnext .t { overflow: hidden; text-overflow: ellipsis; }
+.fnext .pill { background: var(--orange); color: #140800; padding: .2vw .75vw; border-radius: 2px; font-weight: 800; font-size: 1.05vw; letter-spacing: 1px; }
+
+.fhints { position: absolute; left: 3vw; bottom: 1.9vw; display: flex; gap: 1.6vw; font-size: .82vw; color: #9FB0D0; }
+.fhints span { display: flex; align-items: center; gap: .5vw; }
+.gl { font-style: normal; width: 1.5vw; height: 1.5vw; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font: 700 .75vw var(--body); color: #0A0F1C; }
+.gl.ga { background: #5FD36A; } .gl.gb { background: #FF5C5C; } .gl.gm { background: #E9EEF7; border-radius: 5px; width: 2.1vw; }
+@media (prefers-reduced-motion: reduce) { .ft { transition: none; } .ft.sel, .ft:hover { transform: none; } }

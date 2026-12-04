@@ -20,7 +20,16 @@ Schools, conferences and their players are made up. Real school names, mascots a
 
 ## Career hub (inside the game)
 
-The hub is drawn inside Rocket League. Start the game from the app and a front menu covers the main menu: **Career**, **Free Play**, **Play with Friends** (the app's LAN page) and **Rocket League** (hides the menu; F7 brings it back). **Play** in the career hides the hub for the match, and the hub comes back with the result. It works with a mouse, keyboard or controller. Screens: Home (next match, your path, form, offers, pro scene news), Schedule, My Team, Offers and Reach out, Standings, Pro Scene.
+The hub is drawn inside Rocket League. Start the game from the app and a front menu covers the main menu: **Career**, **Free Play**, **Play with Friends** (the app's LAN page) and **Rocket League** (hides the menu; F7 brings it back). **Play** in the career hides the hub for the match, and the hub comes back with the result. It works with a mouse, keyboard or controller. It's laid out like a sports-game career hub: a club header with your team's badge, a match-day date and one **Advance** button (Match day / Advance / Decide), and these tabs:
+- **Central**: next match, with both teams' form and place; inbox; objectives; squad cards; standings.
+- **Inbox**: mail from your coach (high school and college), team manager (pro) or teammates (bubble). Match previews, results, scout interest and offers.
+- **Offers**, plus Reach out.
+- **Squad**: player cards, stats, your path, history.
+- **Calendar**.
+- **Standings**.
+- **Pro Scene**.
+
+A news ticker runs along the bottom. Team badges are generated from the team name (`app/web/crest.js`); no real logos.
 
 How: the app runs a hidden (headless) Edge on its pages (`app/ingame.py`, DevTools on 127.0.0.1:47562, its own empty profile). The BakkesMod plugin (`plugin/ingame_ui.h`) connects to it, streams the page's frames into a texture in BakkesMod's ImGui overlay, and sends mouse, keyboard and controller (XInput) input back. Pages talk to the plugin with `window.rlph("show" | "hide" | "freeplay")`; the plugin sends controller buttons to `window.rlphPad`. If it can't be drawn in the game (no Edge, app not reachable), F7 opens the hub as a separate full-screen window over the game instead (`app/overlay.py`).
 

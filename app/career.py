@@ -178,6 +178,91 @@ def news(c: dict, text: str):
     del c["news"][80:]
 
 
+# ---------------------------------------------------------------------------------------------- inbox
+COACH_FIRST = ["Maria", "Dan", "Keisha", "Tom", "Alex", "Priya", "Marcus", "Jen", "Luis", "Grace", "Ray", "Nina"]
+COACH_LAST = ["Delgado", "Brooks", "Okafor", "Whitman", "Reyes", "Novak", "Hale", "Park", "Mercer", "Lindqvist"]
+
+
+def _coach(c: dict) -> str:
+    """Your coach (school), captain (bubble) or team manager (pro): the voice of most of your mail."""
+    if c["tier"] in ("hs", "college"):
+        sch = c.get("school") or {}
+        if not sch.get("coach"):
+            rng = random.Random(sch.get("name", ""))
+            sch["coach"] = f"Coach {rng.choice(COACH_LAST)}"
+        return sch["coach"]
+    if c["tier"] == "pro":
+        return "Team manager"
+    mates = [x for x in c["world"]["teams"].get(c["you"]["team"], {}).get("players", []) if x != "you"]
+    return c["world"]["players"][mates[0]]["name"] if mates else "Bubble scene"
+
+
+def mail(c: dict, frm: str, text: str, role: str = "", offer: str | None = None):
+    c["mail_seq"] = c.get("mail_seq", 0) + 1
+    c.setdefault("inbox", []).insert(0, {"id": str(c["mail_seq"]), "day": c["day"], "from": frm, "role": role,
+                                         "text": text, "read": False, "offer": offer})
+    del c["inbox"][60:]
+
+
+def mark_read(c: dict, mid: str | None = None) -> dict:
+    for m in c.get("inbox", []):
+        if mid in (None, "", m["id"]):
+            m["read"] = True
+    return {"ok": True}
+
+
+def _mates(c: dict) -> list[str]:
+    p = c["world"]["players"]
+    return [p[x]["name"] for x in c["world"]["teams"].get(c["you"]["team"], {}).get("players", []) if x != "you"]
+
+
+def _preview_mail(c: dict, ev: dict, m: dict):
+    """Before each of your series: a word from the coach about the opponent."""
+    yours = c["you"]["team"]
+    opp = m["t2"] if m["t1"] == yours else m["t1"]
+    c["week"] = c.get("week", 0) + 1
+    gap = team_rating(c, opp) - team_rating(c, yours)
+    rng = random.Random(f"{c['week']}{opp}")
+    if gap > 60:
+        note = rng.choice(["They're better on paper. Play it safe, win the 50s and wait for their mistakes.",
+                           "Big test. Nobody expects us to win this one, so let's take it to them."])
+    elif gap < -60:
+        note = rng.choice(["We should win this, but nobody hands you a series. Stay focused.",
+                           "Trap game. Respect them and close it out early."])
+    else:
+        note = rng.choice(["Even matchup. Whoever wins kickoffs and stays patient takes it.",
+                           "Coin flip on paper. Talk more, rotate cleaner."])
+    mail(c, _coach(c), f"{m['label']}: {opp}, best of {m['bo']}. {note}", "Preview")
+
+
+def _result_mail(c: dict, won: bool, opp: str, w: int, l: int):
+    mates = _mates(c)
+    if not mates:
+        return
+    rng = random.Random(f"{c['day']}{opp}{w}{l}")
+    who = rng.choice(mates)
+    if won:
+        text = rng.choice([f"GG! {w}-{l} over {opp}. That rotation in game {w + l} was clean.",
+                           f"Let's go. {opp} had no answer. Same energy next week.",
+                           f"Big win. Scouts had to notice that one."])
+    else:
+        text = rng.choice([f"Rough one vs {opp}. Let's run back the replays tonight.",
+                           f"{l}-{w}. We'll get them next time. Kickoffs need work.",
+                           f"Shake it off. One series doesn't decide the season."])
+    mail(c, who, text, "Teammate")
+
+
+def _interest_mail(c: dict):
+    """When scouts start paying attention (25%, 50%, 75% interest)."""
+    seen = c["you"].setdefault("interest_seen", 0)
+    now = _interest(c)
+    for t in (25, 50, 75):
+        if seen < t <= now:
+            who = {"hs": "college scouts", "college": "bubble teams"}.get(c["tier"], "pro orgs")
+            mail(c, _coach(c), f"Heads up: {who} are watching you now ({t}% interest). Keep it up.", "Scouting")
+            c["you"]["interest_seen"] = t
+
+
 def team_rating(c: dict, team: str) -> float:
     t = c["world"]["teams"].get(team)
     if not t or not t["players"]:
@@ -302,6 +387,7 @@ def new_season(c: dict, sc: dict | None = None):
     meta = _event_meta(sc, c["you"]["region"])
     c["season"] = {"year": year, "label": f"RLCS {year}", "schedule": meta["events"], "idx": -1,
                    "points": {r: {} for r in SLOTS}}
+    c["week"] = 0
     if prev:
         news(c, f"The RLCS {year} season begins.")
 
@@ -370,6 +456,8 @@ def _match(c: dict, ev: dict, t1: str, t2: str, bo: int, stage: str, label: str)
     m = {"id": f"{len(ev['matches']) + 1}", "stage": stage, "label": label, "t1": t1, "t2": t2, "bo": bo,
          "games": [], "winner": None, "you": c["you"]["team"] in (t1, t2)}
     ev["matches"].append(m)
+    if m["you"]:
+        _preview_mail(c, ev, m)
     return m
 
 
@@ -589,6 +677,11 @@ def _event_done(c: dict, ev: dict):
         news(c, f"{you} finish {place_text(place)} at {ev['name']}.")
         if place == 1:
             c["you"]["titles"].append(f"{ev['name']} ({c['season']['year']})")
+        mail(c, _coach(c), (f"Champions! {ev['name']} is ours. Enjoy it, then we go again." if place == 1 else
+                            f"We finished {place_text(place)} at {ev['name']}. "
+                            + ("Good run. Let's build on it." if place <= 4 else "Not where we want to be. Back to work.")),
+             "Event over")
+        _interest_mail(c)
     elif ev.get("qualifier") and you in ev["qualifier"]["teams"]:
         c["history"].append({"season": c["season"]["year"], "event": ev["name"], "kind": ev["kind"],
                              "place": "Qualifier", "team": you, "tier": c["tier"]})
@@ -647,6 +740,10 @@ def _offer(c: dict, kind: str, **kw) -> dict:
     c["offer_seq"] = c.get("offer_seq", 0) + 1
     o = {"id": str(c["offer_seq"]), "kind": kind, "day": c["day"], "expires": c["day"] + OFFER_DAYS, **kw}
     c["offers"].append(o)
+    sender = {"college": "College recruiting", "pro": "Pro scouting", "bubble": kw.get("team") or "Bubble team",
+              "teammate": c["world"]["players"].get(kw.get("pid", ""), {}).get("name", "Player"),
+              "go_bubble": _coach(c), "form": "Bubble scene"}.get(kind, "Offer")
+    mail(c, sender, f"{kw.get('title', 'New offer')}. {kw.get('text', '')}".strip(), "Offer", offer=o["id"])
     return o
 
 
@@ -825,6 +922,9 @@ def _start_school(c: dict, tier: str, your_school: str | None = None):
                    "year": 1, "split": 0, "years": 2 if tier == "hs" else 4}
     mates = [p[x]["name"] for x in teams[names[0]]["players"] if x != "you"]
     news(c, f"{p['you']['name']} joins {names[0]} ({c['school']['league']}) with {mates[0]} and {mates[1]}.")
+    mail(c, _coach(c), f"Welcome to {names[0]}. You're starting on varsity with {mates[0]} and {mates[1]}. "
+                       f"Win the {c['school']['league']} and the {'colleges' if tier == 'hs' else 'bubble teams'} will come to you.",
+         "Welcome")
     _next_school_event(c)
 
 
@@ -845,6 +945,7 @@ def _next_school_event(c: dict):
             return
         news(c, f"Year {sch['year']} at {sch['name']} begins.")
     split = "Fall" if sch["split"] == 1 else "Spring"
+    c["week"] = 0 if sch["split"] == 1 else 18          # match days: fall from September, spring from January
     year_word = ["", "Freshman", "Sophomore", "Junior", "Senior"]
     yr = year_word[sch["year"] + (2 if sch["tier"] == "hs" else 0)] if sch["year"] + (2 if sch["tier"] == "hs" else 0) < 5 else ""
     teams = list(sch["teams"])
@@ -984,6 +1085,7 @@ def _resolve_outreach(c: dict, place: int | None):
         else:
             o["state"] = "no"
             news(c, f"{q['name']} passed on your message.")
+            mail(c, q["name"], "Appreciate the message, but I'm going to pass for now. Good luck out there.", "Reply")
     c["outreach"] = c.get("outreach", [])[-20:]
 
 
@@ -1169,8 +1271,10 @@ def game_finished(c: dict, series_id: str, score: list[int], ot: bool, stats: di
     if w == need or l == need:
         m["winner"] = yours if w == need else opp
         y["series_won" if w == need else "series_lost"] += 1
+        _result_mail(c, w == need, opp, w, l)
         _after_match(c, c["event"], m)
         news(c, f"{yours} {'beat' if w == need else 'lose to'} {opp} {w}-{l} ({m['label']}).")
+    _interest_mail(c)
     return {"ok": True, "series_over": m["winner"] is not None, "won": won}
 
 
@@ -1179,11 +1283,13 @@ def sim_my_series(c: dict) -> dict:
     if not m:
         return {"ok": False, "error": "No series to simulate."}
     _sim_series(c, m, random.Random())
-    _after_match(c, c["event"], m)
     yours = c["you"]["team"]
     w, l = series_score(m, yours)
+    _result_mail(c, m["winner"] == yours, m["t2"] if m["t1"] == yours else m["t1"], w, l)
+    _after_match(c, c["event"], m)
     y = c["you"]
     y["series_won" if m["winner"] == yours else "series_lost"] += 1
+    _interest_mail(c)
     news(c, f"(Simulated) {yours} {'beat' if m['winner'] == yours else 'lose to'} "
             f"{m['t2'] if m['t1'] == yours else m['t1']} {w}-{l}.")
     return {"ok": True}
@@ -1221,6 +1327,68 @@ def _interest(c: dict) -> int:
     return int(max(0, min(100, 50 + (r - target) / 4)))
 
 
+def _form(ev: dict, team: str, n: int = 5) -> list[str]:
+    """Last n series results ("W"/"L"), oldest first."""
+    out = [("W" if m["winner"] == team else "L") for m in ev.get("matches", [])
+           if m.get("winner") and team in (m["t1"], m["t2"])]
+    return out[-n:]
+
+
+def _standing(c: dict, ev: dict, team: str) -> dict:
+    rec = ev.get("records", {}).get(team)
+    pos = None
+    if ev.get("kind") == "league" and team in ev.get("teams", []):
+        pos = _league_table(ev).index(team) + 1
+    return {"w": rec[0] if rec else 0, "l": rec[1] if rec else 0, "pos": pos, "form": _form(ev, team)}
+
+
+def _calendar(c: dict) -> dict:
+    """Match days are Thursdays from early September; every one of your series is a week."""
+    import datetime as dt
+    year = int(c["season"]["year"]) - 1
+    d = dt.date(year, 9, 1)
+    d += dt.timedelta(days=(3 - d.weekday()) % 7)          # first Thursday
+    d += dt.timedelta(weeks=max(0, c.get("week", 1) - 1))
+    return {"date": d.strftime("%a · %b ") + str(d.day), "week": c.get("week", 0)}
+
+
+def _objectives(c: dict, ev: dict) -> list[dict]:
+    """The coach's (or org's) goals for this stage of your career, with progress."""
+    you = c["you"]["team"]
+    out = []
+    interest = _interest(c)
+    who = {"hs": "College scout interest", "college": "Bubble team interest", "bubble": "Pro org interest"}.get(c["tier"])
+    if ev and ev.get("kind") == "league":
+        table = _league_table(ev)
+        pos = table.index(you) + 1 if you in table else len(table)
+        w = ev["records"].get(you, [0, 0, 0])[0]
+        target = max(3, round(len(ev.get("rounds", [])) * 0.6))
+        out.append({"text": "Make the finals (top 4)", "value": place_text(pos),
+                    "pct": 100 if pos <= 4 else max(8, 100 - (pos - 4) * 22), "state": "good" if pos <= 4 else "risk"})
+        out.append({"text": f"Win {target} league series", "value": f"{min(w, target)} / {target}",
+                    "pct": min(100, round(100 * w / target)), "state": "done" if w >= target else "go"})
+    elif ev:
+        region = c["you"]["region"]
+        pts = c["season"]["points"].get(region, {})
+        order = sorted(pts, key=lambda t: -pts[t])
+        slots = SLOTS.get(region, 1)
+        mine = pts.get(you, 0)
+        cut = pts[order[slots - 1]] if len(order) >= slots else 0
+        pos = order.index(you) + 1 if you in order else None
+        out.append({"text": f"Qualify for the Major (top {slots} in {region})",
+                    "value": place_text(pos) if pos else "No points yet",
+                    "pct": 100 if pos and pos <= slots else (min(95, round(100 * mine / cut)) if cut else 0),
+                    "state": "good" if pos and pos <= slots else "go"})
+        out.append({"text": "Earn RLCS points", "value": f"{mine} pts", "pct": min(100, round(100 * mine / max(1, cut or 30))),
+                    "state": "go"})
+    if who:
+        out.append({"text": who, "value": f"{interest}%", "pct": interest, "state": "go"})
+    season_titles = [t for t in c["you"].get("titles", []) if t.endswith(f"({c['season']['year']})")]
+    out.append({"text": "Win a title this season", "value": "Done" if season_titles else "Not yet",
+                "pct": 100 if season_titles else 0, "state": "done" if season_titles else "go"})
+    return out[:4]
+
+
 def view(c: dict) -> dict:
     """Everything the career screens show."""
     ev = c.get("event") or {}
@@ -1237,6 +1405,7 @@ def view(c: dict) -> dict:
         w, l = series_score(m, you["team"])
         mine_first = m["t1"] == you["team"]
         series = {"id": m["id"], "label": m["label"], "bo": m["bo"], "opponent": _team_view(c, opp),
+                  "you_st": _standing(c, ev, you["team"]), "opp_st": _standing(c, ev, opp),
                   "wins": w, "losses": l, "game_no": len(m["games"]) + 1,
                   "games": [g if mine_first else [g[1], g[0], g[2]] for g in m["games"]]}   # your score first
     rec = ev.get("records", {})
@@ -1262,6 +1431,9 @@ def view(c: dict) -> dict:
                   "matches": [{k: mm[k] for k in ("id", "label", "t1", "t2", "bo", "games", "winner", "you")}
                               for mm in ev.get("matches", [])][-40:]} if ev else None,
         "series": series, "offers": c["offers"], "news": c["news"][:30], "history": c["history"][-20:],
+        "inbox": c.get("inbox", [])[:40], "unread": sum(1 for x in c.get("inbox", []) if not x["read"]),
+        "coach": _coach(c), "objectives": _objectives(c, ev), "calendar": _calendar(c),
+        "round": {"n": ev.get("round"), "of": len(ev.get("rounds", []))} if ev and ev.get("kind") == "league" else None,
         "standings": standings[:16], "source": c.get("source"), "last_event": c.get("last_event"),
         "outreach": {"sent": c.get("outreach", [])[-8:], "candidates": outreach_candidates(c)
                      if c["tier"] != "hs" else [], "can_fill": c["tier"] == "bubble" and
