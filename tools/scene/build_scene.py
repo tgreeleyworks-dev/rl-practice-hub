@@ -319,6 +319,90 @@ def transfers(since: str) -> list[dict]:
     return out
 
 
+def key(s: str) -> str:
+    """Name key for matching transfers to rosters: 'Atow.' == 'atow', 'Team Vitality' == 'team vitality'."""
+    return re.sub(r"[\W_]", "", s.casefold())
+
+
+def team_lookup(teams: dict):
+    """Transfer rows name teams by full name or by Liquipedia's short template id ('spacestation', 'vp').
+    Full name first, then a unique prefix ('spacestation' -> Spacestation Gaming) or initials ('vp' -> Virtus.pro)."""
+    full = {key(n): n for n in teams if key(n)}
+    played = [n for n, t in teams.items() if t["events"]]
+
+    def find(name: str):
+        k = key(name)
+        if not k or k in ("tbd", "tba", "none", "retired", "freeagent", "unknown"):
+            return None
+        if k in full:
+            return full[k]
+        hits = [n for n in played if len(k) >= 4 and key(n).startswith(k)] or                [n for n in played if len(k) >= 2 and "".join(w[0] for w in re.findall(r"\w+", n.casefold())) == k]
+        return hits[0] if len(hits) == 1 else None
+    return full, find
+
+
+def apply_transfers(teams: dict, moves: list[dict], ev_end: dict):
+    """Bring every team from its last event roster up to today. Teams that only appear in transfers (new orgs)
+    are added, taking the region most of their players came from. Each team gets a status:
+    active (3+ players), rebuilding (1-2), inactive (none). Players released and not signed since are free agents."""
+    by_key, find = team_lookup(teams)
+    home = {}   # player key -> region of the team they last played an event for
+    for t in teams.values():
+        for p in t["players"]:
+            home[key(p["id"])] = home[key(p["name"])] = t["region"]
+    rosters = {n: [dict(p) for p in t["players"]] for n, t in teams.items()}
+    since = {n: ev_end.get(t["last_event"], "") for n, t in teams.items()}
+    touched, latest, resolved = set(), {}, []
+    for mv in moves:
+        ids = {key(p["id"]) for p in mv["players"]} | {key(p["name"]) for p in mv["players"]}
+        frm, to = find(mv["from"]), find(mv["to"])
+        if key(mv["to"]) not in ("", "tbd", "tba", "none", "retired", "freeagent", "unknown") and not to:   # a new org (or one with no event this season yet)
+            regions = [home.get(key(p["id"])) or home.get(key(p["name"])) for p in mv["players"]]
+            regions = [r for r in regions if r] or [None]
+            to = mv["to"]
+            teams[to] = {"name": to, "region": max(set(regions), key=regions.count), "events": 0, "players": [],
+                         "subs": [], "coach": None, "last_event": None, "new_org": True}
+            by_key[key(to)], rosters[to], since[to] = to, [], ""   # find() checks by_key first
+        resolved.append((mv["date"], frm, to))
+        for p in mv["players"]:
+            latest[key(p["id"])] = (mv["date"], to or "", p, teams[frm]["region"] if frm else None)
+        if frm and mv["date"] > since[frm]:
+            before = len(rosters[frm])
+            rosters[frm] = [p for p in rosters[frm] if key(p["id"]) not in ids and key(p["name"]) not in ids]
+            if len(rosters[frm]) != before:
+                touched.add(frm)
+        if to and mv["date"] > since[to]:
+            have = {key(q["id"]) for q in rosters[to]}
+            for p in mv["players"]:
+                if key(p["id"]) not in have:
+                    rosters[to].append(dict(p))
+                    touched.add(to)
+    for name, t in teams.items():
+        if name in touched:
+            roster = rosters[name]
+            t["players"] = roster[-3:] if len(roster) > 3 else roster   # newest signings make the active three
+            t["roster_changed"] = True
+        mine = [d for d, f, to in resolved if name in (f, to) and d > since[name]]
+        t["roster_as_of"] = max([since[name]] + mine)
+    # a player listed by two teams (an org renamed, or a move Liquipedia only shows on one side) plays for the
+    # one with the newest roster
+    owner = {}
+    for name, t in teams.items():
+        for p in t["players"]:
+            k = key(p["id"])
+            if k not in owner or t["roster_as_of"] > teams[owner[k]]["roster_as_of"]:
+                owner[k] = name
+    for name, t in teams.items():
+        kept = [p for p in t["players"] if owner[key(p["id"])] == name]
+        if len(kept) != len(t["players"]):
+            t["players"], t["roster_changed"] = kept, True
+        n = len(t["players"])
+        t["status"] = "active" if n >= 3 else "rebuilding" if n else "inactive"
+    signed = {key(p["id"]) for t in teams.values() for p in t["players"]}
+    return [{"id": p["id"], "name": p["name"], "flag": p["flag"], "region": region, "since": day}
+            for k, (day, to, p, region) in latest.items() if not to and k not in signed]
+
+
 def build(season: int) -> dict:
     prefix = f"{SERIES}/{season}/"
     titles = [f"{SERIES}/{season}"] + [t for t in list_pages(prefix.replace(" ", "_")) if classify(t)]
@@ -343,29 +427,20 @@ def build(season: int) -> dict:
     ev_end = {e["id"]: (e["end"] or e["start"] or "") for e in events.values()}
     first = min((d for d in ev_end.values() if d), default=f"{season}-01-01")
     moves = transfers(first)
+    # a player's strength = his last team's rating; a reshuffled team is rated by the players it has now
+    strength = {}
     for name, t in teams.items():
-        since = ev_end.get(t["last_event"], "")
-        roster = [dict(p) for p in t["players"]]
-        changed = False
-        for mv in moves:
-            if mv["date"] <= since:
-                continue
-            ids = {p["id"] for p in mv["players"]} | {p["name"] for p in mv["players"]}
-            if mv["from"] == name:
-                before = len(roster)
-                roster = [p for p in roster if p["id"] not in ids and p["name"] not in ids]
-                changed |= len(roster) != before
-            if mv["to"] == name:
-                for p in mv["players"]:
-                    if all(p["id"] != q["id"] for q in roster):
-                        roster.append(dict(p))
-                        changed = True
-        if changed:
-            t["players"] = roster[-3:] if len(roster) > 3 else roster   # newest signings make the active three
-            t["roster_changed"] = True
-        t["roster_as_of"] = max([since] + [m["date"] for m in moves if name in (m["from"], m["to"]) and m["date"] > since])
+        for p in t["players"]:
+            if ratings.get(name):
+                strength[key(p["id"])] = ratings[name]
+    free_agents = apply_transfers(teams, moves, ev_end)
     for name, t in teams.items():
         t["rating"] = ratings.get(name)
+        if t.get("roster_changed") and t["players"]:
+            known = [strength[key(p["id"])] for p in t["players"] if key(p["id"]) in strength]
+            if known:   # unknown signings count a little below the known ones
+                guess = (sum(known) + (len(t["players"]) - len(known)) * (min(known) - 60)) / len(t["players"])
+                t["event_rating"], t["rating"] = t["rating"], round(guess, 1)
     players = {}
     for t in teams.values():
         for p in t["players"]:
@@ -383,6 +458,7 @@ def build(season: int) -> dict:
         "players": players,
         "matches": sorted(matches, key=lambda m: (m["date"] or "", m["event"])),
         "transfers": moves[-300:],
+        "free_agents": free_agents,
     }
 
 
