@@ -170,4 +170,4 @@ private:
     }
 };
 
-BAKKESMOD_PLUGIN(RLPracticeHubHost, "RL Practice Hub host", "1.3", 0)
+BAKKESMOD_PLUGIN(RLPracticeHubHost, "RL Practice Hub host", "1.4", 0)

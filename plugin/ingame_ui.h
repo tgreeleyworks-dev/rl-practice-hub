@@ -70,6 +70,16 @@ public:
     }
     void OnClose() {
         open = false;
+        // BakkesMod closes its windows on Esc by itself. The hub wants Esc to step back a screen (the page
+        // hides the hub itself from the front menu), so reopen and hand the Esc to the page.
+        if (wantOpen_ && connected_ && (GetAsyncKeyState(VK_ESCAPE) & 0x8000)) {
+            if (GetTickCount64() - escSentAt_ > 300) {
+                Key("rawKeyDown", VK_ESCAPE, "Escape", "Escape");
+                Key("keyUp", VK_ESCAPE, "Escape", "Escape");
+            }
+            OpenMenu();
+            return;
+        }
         wantOpen_ = false;
         if (connected_) {
             Send(R"({"id":22,"method":"Page.stopScreencast"})");
@@ -134,6 +144,7 @@ private:
     WORD padPrev_[4]{};
     ULONGLONG padMissingAt_[4]{};
     ULONGLONG stickAt_ = 0;
+    ULONGLONG escSentAt_ = 0;
 
     // ------------------------------------------------------------------ connection
     void EnsureWorker() {
@@ -314,7 +325,7 @@ private:
 
     void OpenMenu() {
         if (!onGameThread) return;
-        onGameThread([this] { if (!open && command) command(std::string("togglemenu ") + kMenu); });
+        onGameThread([this] { if (!open && wantOpen_ && command) command(std::string("togglemenu ") + kMenu); });
     }
     void CloseMenu() {
         if (!onGameThread) return;
@@ -495,8 +506,22 @@ private:
             {VK_HOME, "Home", "Home", nullptr}, {VK_END, "End", "End", nullptr},
             {VK_PRIOR, "PageUp", "PageUp", nullptr}, {VK_NEXT, "PageDown", "PageDown", nullptr}};
         for (const K& k : keys) {
-            if (ImGui::IsKeyPressed(k.vk, true)) Key(k.text ? "keyDown" : "rawKeyDown", k.vk, k.key, k.code, k.text);
+            if (ImGui::IsKeyPressed(k.vk, true)) {
+                Key(k.text ? "keyDown" : "rawKeyDown", k.vk, k.key, k.code, k.text);
+                if (k.vk == VK_ESCAPE) escSentAt_ = GetTickCount64();
+            }
             if (ImGui::IsKeyReleased(k.vk)) Key("keyUp", k.vk, k.key, k.code);
+        }
+        // letters and digits as key presses too (shortcuts like Q / E for tabs); their text still goes
+        // through Input.insertText below, so a rawKeyDown here doesn't type twice
+        for (int vk = '0'; vk <= 'Z'; vk++) {
+            if (vk > '9' && vk < 'A') continue;
+            const bool letter = vk >= 'A';
+            char key[2] = {(char)(letter && !io.KeyShift ? vk + 32 : vk), 0};
+            char code[8];
+            snprintf(code, sizeof code, letter ? "Key%c" : "Digit%c", (char)vk);
+            if (ImGui::IsKeyPressed(vk, true)) Key("rawKeyDown", vk, key, code);
+            if (ImGui::IsKeyReleased(vk)) Key("keyUp", vk, key, code);
         }
         for (int i = 0; i < io.InputQueueCharacters.Size; i++) {
             unsigned c = io.InputQueueCharacters[i];
