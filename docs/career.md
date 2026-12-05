@@ -38,7 +38,7 @@ How: the app runs a hidden (headless) Edge on its pages (`app/ingame.py`, DevToo
 
 - Add up to two friends on the **Squad** screen, by their exact Rocket League name. They become permanent members of your trio and follow you: your school team, your own bubble team, or the pro org that signs you. Whoever they replace leaves the team.
 - Each friend has their own rating and stats, which move with their recorded games like yours.
-- Before a match, mark each friend **Playing** or **Bot fills in**. The app hosts the match over LAN as usual and adds bots only for teammates who aren't playing. Friends join from Play > LAN (over Radmin if they're not on your network) and pick **Blue**.
+- Before a match, mark each friend **Playing** or **Bot fills in**. The app hosts the match over LAN as usual and adds bots only for teammates who aren't playing. Friends join in game from Home > Rocket Plugin > Join (your Radmin IP, port 7777) and pick **Blue**.
 - When the game ends, the recorder's players are matched to your friends by name. You are the first other human. Anyone left over counts as a friend marked Playing.
 - Only the host sees the career hub.
 

@@ -545,7 +545,7 @@ def career_play() -> dict:
                         map=maps.label(spec["map"]), opponent=spec["opponent"], friends=spec.get("friends", []))
     msg = f"Game {spec['game_no']} vs {spec['opponent']} on {maps.label(spec['map'])}."
     if spec.get("friends"):
-        msg += f" {' and '.join(spec['friends'])}: join from Play > LAN and pick Blue."
+        msg += f" {' and '.join(spec['friends'])}: join in Rocket Plugin (your Radmin IP, port 7777) and pick Blue."
     return {"ok": True, "message": msg, "spawn": res}
 
 

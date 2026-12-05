@@ -397,7 +397,7 @@ function heroTile() {
         ? `<button class="play" data-nav data-key="h-game" data-act="game">${G("A")}<span>BACK TO GAME</span></button>`
         : `<button class="play" data-nav data-key="h-play" data-act="play" ${short ? "disabled" : ""}>${G("A")}<span>${s.game_no > 1 ? "PLAY GAME " + s.game_no : "PLAY MATCH"}</span></button>
            <button class="simb" data-nav data-key="h-sim" data-act="sim">${G("Y")}SIM</button>`}
-        ${joining().length ? `<div class="joinnote"><b>${esc(joining().join(" and "))}</b> join${joining().length === 1 ? "s" : ""} from Play &gt; LAN and pick <b>BLUE</b></div>` : ""}
+        ${joining().length ? `<div class="joinnote"><b>${esc(joining().join(" and "))}</b> join${joining().length === 1 ? "s" : ""}: Home &gt; Rocket Plugin &gt; Join (your Radmin IP, port 7777), pick <b>BLUE</b></div>` : ""}
         <div class="mapnote">${short ? "You need two teammates: check Offers." : series ? esc(series) : `Map pool<b>${esc(V.event.maps?.[0] || "")}</b>`}
           ${!short ? `Bots: ${esc((opp.players || []).map((p) => p.rank).join(" · "))}` : ""}</div></div>`;
   }
@@ -486,7 +486,7 @@ function friendsPanel() {
       <input id="frName" data-nav data-key="fr-name" maxlength="24" placeholder="Friend's Rocket League name" value="${esc(friendName)}">
       <button class="btn small" data-nav data-key="fr-add" data-act="friendadd">ADD FRIEND</button></div>` : "";
   return `<section class="panel friends" aria-label="Friends"><div class="head"><h2>FRIENDS</h2>
-      <span class="muted">Friends play your career matches with you: they join over LAN or Radmin and take a teammate's spot.
+      <span class="muted">Friends play your career matches with you: they join your hosted match through Rocket Plugin (your Radmin IP, port 7777) and take a teammate's spot.
       Use their exact Rocket League name so their stats count. When they can't play, a bot plays as them.</span></div>
       ${rows}${add}</section>`;
 }
