@@ -307,8 +307,13 @@ def restart(cid: str | None = None) -> dict:
             return {"ok": False, "error": "That career isn't there any more."}
         you = c["you"]
         start = (you.get("path") or [c.get("tier")])[0]
-        new(c["world"]["players"]["you"]["name"], you.get("region"), start if start in STARTS else "bubble",
-            you.get("team_name", ""), difficulty(c), slot=cid)
+        names = [c["world"]["players"][f]["name"] for f in friends(c)]
+        fresh = new(c["world"]["players"]["you"]["name"], you.get("region"), start if start in STARTS else "bubble",
+                    you.get("team_name", ""), difficulty(c), slot=cid)
+        if names:
+            for n in names:
+                add_friend(fresh, n)
+            save(fresh, cid)
         return {"ok": True}
 
 
@@ -340,7 +345,7 @@ def _fix_rosters(c: dict):
     p = c["world"]["players"]
     for tname, t in c["world"]["teams"].items():
         if len(t["players"]) > 3:
-            keep = (["you"] if "you" in t["players"] else []) + [x for x in t["players"] if x != "you"]
+            keep = [x for x in t["players"] if _ours(c, x)] + [x for x in t["players"] if not _ours(c, x)]
             for pid in keep[3:]:
                 if p.get(pid, {}).get("team") == tname:
                     p[pid]["team"] = None
@@ -358,6 +363,7 @@ def load() -> dict | None:
         c["you"].setdefault("path", [c["tier"]])
         c["you"].setdefault("team_name", c["you"]["team"])
     _fix_rosters(c)
+    _seat_friends(c)
     return c
 
 
@@ -366,6 +372,7 @@ def save(c: dict, cid: str | None = None):
     if not cid:                   # no career slot yet (shouldn't happen: new() makes one)
         cid = _new_id()
         _write(ACTIVE, cid)
+    _seat_friends(c)
     _write(SAVES / f"{cid}.json", json.dumps(c, ensure_ascii=False, indent=1))
     _index_put(cid, c)
 
@@ -912,13 +919,14 @@ def _drift(c: dict):
     """Small random form swings so the world isn't static."""
     rng = random.Random()
     for pid, p in c["world"]["players"].items():
-        if pid != "you":
+        if pid != "you" and not p.get("friend"):
             p["rating"] = round(p["rating"] + rng.gauss(0, 4), 1)
 
 
 def _free_agents(c: dict, region: str) -> list[str]:
     return [pid for pid, p in c["world"]["players"].items()
-            if p["team"] is None and p["region"] == region and pid != "you" and not p.get("school")]
+            if p["team"] is None and p["region"] == region and pid != "you" and not p.get("school")
+            and not p.get("friend")]
 
 
 def _ai_transfers(c: dict):
@@ -1014,8 +1022,11 @@ def take_offer(c: dict, offer_id: str) -> dict:
             _go_bubble(c, [pid])
         else:
             t = teams[c["you"]["team"]]
+            if len(t["players"]) >= 3 and all(_ours(c, x) for x in t["players"]):
+                c["offers"].append(o)
+                return {"ok": False, "error": "Your trio is you and your friends. Remove a friend on the Squad screen first."}
             if len(t["players"]) >= 3:
-                out = min((x for x in t["players"] if x != "you"), key=lambda x: p[x]["rating"])
+                out = min((x for x in t["players"] if not _ours(c, x)), key=lambda x: p[x]["rating"])
                 t["players"].remove(out)
                 p[out]["team"] = None
                 news(c, f"{p[out]['name']} leaves {c['you']['team']}.")
@@ -1069,8 +1080,157 @@ def _leave_team(c: dict):
                 if pid != "you":
                     p[pid]["team"] = None
             del teams[old]
+        for f in friends(c):
+            if f in teams.get(old, {}).get("players", []):
+                teams[old]["players"].remove(f)
+                _refill(c, old)
+            p[f]["team"] = None
     p["you"]["team"] = None
     c["you"]["team"] = None
+
+
+# ---------------------------------------------------------------------------------------------- friends
+# Friends are real people on your team. They join your hosted career matches over LAN (or Radmin) and take a
+# teammate's seat; a friend who isn't playing tonight is played by a bot at their rating. Friends follow you:
+# whatever team you're on (school, your own trio, a pro org), they're on it too.
+
+MAX_FRIENDS = 2
+
+
+def _ours(c: dict, pid: str) -> bool:
+    return pid == "you" or bool(c["world"]["players"].get(pid, {}).get("friend"))
+
+
+def friends(c: dict) -> list[str]:
+    p = c["world"]["players"]
+    return [f for f in c.get("friends", []) if f in p][:MAX_FRIENDS]
+
+
+def present_friends(c: dict) -> list[str]:
+    p = c["world"]["players"]
+    return [f for f in friends(c) if p[f].get("here")]
+
+
+def _refill(c: dict, tname: str):
+    """A spot opened on a team (a friend left it): fill it the way that team fills spots."""
+    p, teams = c["world"]["players"], c["world"]["teams"]
+    t = teams.get(tname)
+    if not t or len(t["players"]) >= 3:
+        return
+    if t.get("school"):
+        rng = random.Random()
+        tags = {x["name"].lower() for x in p.values()}
+        c["pid_seq"] = c.get("pid_seq", 0) + 1
+        pid = f"s{c['pid_seq']}"
+        others = [p[x]["rating"] for x in t["players"] if x != "you" and not p[x].get("friend")]
+        base = sum(others) / len(others) if others else p["you"]["rating"]
+        p[pid] = {"name": school.gamertag(rng, tags), "rating": round(base + rng.gauss(0, 30), 1),
+                  "region": t["region"], "flag": "", "team": tname, "school": True}
+        t["players"].append(pid)
+    elif t.get("real"):
+        fa = sorted(_free_agents(c, t["region"]), key=lambda f: -p[f]["rating"])
+        if fa:
+            t["players"].append(fa[0])
+            p[fa[0]]["team"] = tname
+    # your own bubble team: the spot stays open (reach out or post LFT)
+
+
+def _seat_friends(c: dict):
+    """Puts your friends on your current team (replacing its weakest other players) and off any other team."""
+    p, teams = c["world"]["players"], c["world"]["teams"]
+    mine = c["you"].get("team")
+    fr = friends(c)
+    c["friends"] = fr
+    for f in fr:
+        old = p[f].get("team")
+        if old and old != mine and old in teams:
+            if f in teams[old]["players"]:
+                teams[old]["players"].remove(f)
+            p[f]["team"] = None
+            _refill(c, old)
+        elif old and old not in teams:
+            p[f]["team"] = None
+    t = teams.get(mine)
+    if not t:
+        return
+    for f in fr:
+        if f in t["players"]:
+            p[f]["team"] = mine
+            continue
+        if len(t["players"]) >= 3:
+            others = [x for x in t["players"] if not _ours(c, x)]
+            if not others:
+                continue
+            out = min(others, key=lambda x: p[x]["rating"])
+            t["players"].remove(out)
+            p[out]["team"] = None
+            news(c, f"{p[out]['name']} leaves {mine} to make room for {p[f]['name']}.")
+        t["players"].append(f)
+        p[f]["team"] = mine
+
+
+def add_friend(c: dict, name: str) -> dict:
+    name = (name or "").strip()[:24]
+    if not name:
+        return {"ok": False, "error": "Enter your friend's Rocket League name."}
+    p = c["world"]["players"]
+    if len(friends(c)) >= MAX_FRIENDS:
+        return {"ok": False, "error": "Your trio is full: you and two friends."}
+    if name.lower() == p["you"]["name"].lower() or any(p[f]["name"].lower() == name.lower() for f in friends(c)):
+        return {"ok": False, "error": f"{name} is already on your team."}
+    c["pid_seq"] = c.get("pid_seq", 0) + 1
+    fid = f"f{c['pid_seq']}"
+    p[fid] = {"name": name, "rating": p["you"]["rating"], "region": c["you"]["region"], "flag": "", "team": None,
+              "friend": True, "here": True, "games": 0, "wins": 0,
+              "stats": {"goals": 0, "assists": 0, "saves": 0, "shots": 0, "score": 0}}
+    c.setdefault("friends", []).append(fid)
+    _seat_friends(c)
+    team = c["you"].get("team")
+    news(c, f"{name} joins {team or 'your team'} alongside {p['you']['name']}.")
+    return {"ok": True, "id": fid}
+
+
+def remove_friend(c: dict, fid: str) -> dict:
+    p, teams = c["world"]["players"], c["world"]["teams"]
+    if fid not in friends(c):
+        return {"ok": False, "error": "That friend isn't on your team."}
+    name, team = p[fid]["name"], p[fid].get("team")
+    if team in teams and fid in teams[team]["players"]:
+        teams[team]["players"].remove(fid)
+    del p[fid]
+    c["friends"] = [f for f in c.get("friends", []) if f != fid]
+    if team:
+        _refill(c, team)
+    news(c, f"{name} leaves {team or 'the team'}.")
+    return {"ok": True}
+
+
+def set_friend_here(c: dict, fid: str, here: bool) -> dict:
+    if fid not in friends(c):
+        return {"ok": False, "error": "That friend isn't on your team."}
+    c["world"]["players"][fid]["here"] = bool(here)
+    return {"ok": True}
+
+
+def match_humans(c: dict, humans: list[str]) -> dict:
+    """Which blue human in the recorded game is who: friends by their Rocket League name, you are the
+    first one left, and anyone else left is a friend who was marked as playing (in order)."""
+    p = c["world"]["players"]
+    by_name = {p[f]["name"].strip().lower(): f for f in friends(c)}
+    out, left = {}, []
+    for h in humans:
+        f = by_name.get((h or "").strip().lower())
+        if f and f not in out.values():
+            out[h] = f
+        else:
+            left.append(h)
+    if left:
+        out[left.pop(0)] = "you"
+    waiting = [f for f in present_friends(c) if f not in out.values()]
+    for h in left:
+        if waiting:
+            out[h] = waiting.pop(0)
+    return out
 
 
 # ---------------------------------------------------------------------------------------------- school tiers
@@ -1082,7 +1242,9 @@ def _drop_school(c: dict):
     p, teams = c["world"]["players"], c["world"]["teams"]
     for tname in sch["teams"]:
         for pid in teams.get(tname, {}).get("players", []):
-            if pid != "you":
+            if pid == "you" or p.get(pid, {}).get("friend"):
+                p[pid]["team"] = None
+            else:
                 p.pop(pid, None)
         teams.pop(tname, None)
     c["school"] = None
@@ -1435,15 +1597,19 @@ def next_game(c: dict, bots: list[dict]) -> dict:
     # a different map each game, starting from a stable point in the pool
     start = int(_h(ev["name"] + m["id"]) * len(pool))
     key = pool[(start + len(m["games"])) % len(pool)]
-    blue = [pro_bot(c, pid, bots) for pid in c["world"]["teams"][yours]["players"] if pid != "you"][:2]
+    here = set(present_friends(c))
+    mates = [pid for pid in c["world"]["teams"][yours]["players"] if pid != "you"][:2]
+    blue = [pro_bot(c, pid, bots) for pid in mates if pid not in here]
     orange = [pro_bot(c, pid, bots) for pid in c["world"]["teams"][opp]["players"]][:3]
     if None in blue + orange:
         return {"ok": False, "error": "Career mode needs RLBot's bots (Ripple, Nexto, Necto or Kilobyte). Install them on the Setup page."}
     return {"ok": True, "map": key, "game_mode": "Soccar", "human_team": 0, "blue": blue, "orange": orange,
-            "series": m["id"], "game_no": len(m["games"]) + 1, "opponent": opp}
+            "series": m["id"], "game_no": len(m["games"]) + 1, "opponent": opp,
+            "friends": [c["world"]["players"][f]["name"] for f in mates if f in here]}
 
 
-def game_finished(c: dict, series_id: str, score: list[int], ot: bool, stats: dict | None) -> dict:
+def game_finished(c: dict, series_id: str, score: list[int], ot: bool, stats: dict | None,
+                  friend_stats: dict | None = None) -> dict:
     """A game you played ended: score is [your team, opponents] (you are always blue)."""
     m = current_series(c)
     if not m or m["id"] != series_id:
@@ -1468,6 +1634,18 @@ def game_finished(c: dict, series_id: str, score: list[int], ot: bool, stats: di
     if stats and stats.get("team_score"):
         perf = (stats.get("score", 0) / max(1, stats["team_score"]) - 1 / 3) * 30
     p["rating"] = round(p["rating"] + 16 * ((1.0 if won else 0.0) - e) + perf, 1)
+    for fid, fs in (friend_stats or {}).items():
+        f = c["world"]["players"].get(fid)
+        if not f or not f.get("friend"):
+            continue
+        f["games"] = f.get("games", 0) + 1
+        f["wins"] = f.get("wins", 0) + won
+        for k in f.setdefault("stats", {}):
+            f["stats"][k] += int((fs or {}).get(k, 0))
+        fperf = 0.0
+        if stats and stats.get("team_score"):
+            fperf = ((fs or {}).get("score", 0) / max(1, stats["team_score"]) - 1 / 3) * 30
+        f["rating"] = round(f["rating"] + 16 * ((1.0 if won else 0.0) - e) + fperf, 1)
     need = m["bo"] // 2 + 1
     w, l = series_score(m, yours)
     if w == need or l == need:
@@ -1506,6 +1684,7 @@ def _team_view(c: dict, name: str) -> dict:
     p = c["world"]["players"]
     return {"name": name, "region": t["region"], "rating": round(team_rating(c, name)),
             "players": [{"id": x, "name": p[x]["name"], "rating": round(p[x]["rating"]), "you": x == "you",
+                         "friend": bool(p[x].get("friend")), "here": bool(p[x].get("here")),
                          "rank": ranks.short(bot_rank(c, p[x]["rating"]))} for x in t["players"]]}
 
 
@@ -1622,6 +1801,10 @@ def view(c: dict) -> dict:
                    "region": region, "region_name": REGION_NAMES[region], **{k: you[k] for k in
                    ("games", "wins", "series_won", "series_lost", "stats", "titles")}},
         "team": _team_view(c, you["team"]),
+        "friends": [{"id": f, "name": p[f]["name"], "rating": round(p[f]["rating"]), "here": bool(p[f].get("here")),
+                     "rank": ranks.name(bot_rank(c, p[f]["rating"])), "games": p[f].get("games", 0),
+                     "wins": p[f].get("wins", 0), "stats": p[f].get("stats", {})} for f in friends(c)],
+        "max_friends": MAX_FRIENDS,
         "season": {"label": c["season"]["label"], "year": c["season"]["year"], "idx": c["season"]["idx"],
                    "schedule": [{"name": e["name"], "kind": e["kind"], "state": "done" if i < c["season"]["idx"] else
                                  ("live" if i == c["season"]["idx"] else "next")}

@@ -34,6 +34,7 @@ let busy = false;
 let lastJson = "";
 let dismissed = null;      // result already closed (per game)
 let shownFor = null;       // in the game: result we already brought the hub up for
+let friendName = "";       // the Add friend box on the Squad screen
 let creating = false;      // the new-career screen, opened from Careers (cancel goes back)
 const form = { name: "", region: "NA", team: "", start: "college", difficulty: "realistic" };
 // bot ranks per start and difficulty (career.py _curve_y)
@@ -201,6 +202,7 @@ const avatar = (name) => {
 };
 
 function renderCareer() {
+  if (document.activeElement?.id === "frName") return;     // don't wipe what's being typed
   $("#top").hidden = false;
   const offers = V.offers || [];
   const team = V.team || {};
@@ -221,6 +223,10 @@ function renderCareer() {
   const screens = { home: central, inbox: inboxScreen, team: squad, offers: offersScreen, schedule, standings, scene, careers: careersScreen };
   $("#main").innerHTML = (screens[tab] || central)();
   wire();
+  if ($("#frName")) {
+    $("#frName").oninput = (e) => { friendName = e.target.value; };
+    $("#frName").onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); addFriend(); } };
+  }
   if (tab === "inbox" && V.unread && !readSent) { readSent = true; api.post("career/read"); }
   const items = (V.news || []).slice(0, 10);
   $("#ticker").hidden = !items.length;
@@ -243,6 +249,12 @@ function topAdvance() {
   tab = "offers"; render();
 }
 
+function addFriend() {
+  const name = friendName.trim();
+  if (!name) { toast("Enter your friend's Rocket League name.", true); return $("#frName")?.focus(); }
+  act("friend_add", { name }).then((r) => { if (r.ok) { friendName = ""; render(); toast(`${name} is on your team.`); } });
+}
+
 // one handler for every data-act button
 function wire() {
   $$("#main [data-act]").forEach((b) => {
@@ -261,7 +273,13 @@ function wire() {
       else if (a === "reach") act("reach_out", { id });
       else if (a === "difficulty" && id !== V.difficulty) act("difficulty", { level: id }).then((r) => r.ok && toast("Difficulty changed. It applies from your next game."));
       else if (a === "fill") act("fill").then((r) => r.ok && toast(r.added?.length ? `${r.added.join(" and ")} joined your team.` : "Nobody answered your post yet."));
-      else if (a === "newcareer") { creating = true; Object.assign(form, { name: "", team: "", region: V.player?.region || form.region }); render(); }
+      else if (a === "friendadd") addFriend();
+      else if (a === "friendhere") act("friend_here", { id, here: b.dataset.here === "1" });
+      else if (a === "friendremove") {
+        const f = (V.friends || []).find((x) => x.id === id) || {};
+        confirmBox(`Remove ${f.name || "this friend"}?`, "They leave your team and their career stats go with them.", "REMOVE")
+          .then((y) => y && act("friend_remove", { id }));
+      } else if (a === "newcareer") { creating = true; Object.assign(form, { name: "", team: "", region: V.player?.region || form.region }); render(); }
       else if (a === "switch") act("switch", { id }).then((r) => { if (r.ok) { tab = "home"; selOffer = selMail = null; render(); toast("Career loaded."); } });
       else if (a === "restart") {
         const c = (V.careers || []).find((x) => x.id === id) || {};
@@ -379,6 +397,7 @@ function heroTile() {
         ? `<button class="play" data-nav data-key="h-game" data-act="game">${G("A")}<span>BACK TO GAME</span></button>`
         : `<button class="play" data-nav data-key="h-play" data-act="play" ${short ? "disabled" : ""}>${G("A")}<span>${s.game_no > 1 ? "PLAY GAME " + s.game_no : "PLAY MATCH"}</span></button>
            <button class="simb" data-nav data-key="h-sim" data-act="sim">${G("Y")}SIM</button>`}
+        ${joining().length ? `<div class="joinnote"><b>${esc(joining().join(" and "))}</b> join${joining().length === 1 ? "s" : ""} from Play &gt; LAN and pick <b>BLUE</b></div>` : ""}
         <div class="mapnote">${short ? "You need two teammates: check Offers." : series ? esc(series) : `Map pool<b>${esc(V.event.maps?.[0] || "")}</b>`}
           ${!short ? `Bots: ${esc((opp.players || []).map((p) => p.rank).join(" · "))}` : ""}</div></div>`;
   }
@@ -410,7 +429,8 @@ const ROLES = ["STRIKER", "PLAYMAKER", "ANCHOR"];
 function playerCards(big) {
   const ps = (V.team?.players || []).slice().sort((a, b) => (b.you ? 1 : 0) - (a.you ? 1 : 0));
   const cards = ps.map((p, i) => `<div class="pcard ${p.you ? "you" : ""}"><div class="ovr">${esc(p.rank)}<small>RANK</small></div>
-    ${figure(p.name, p.you)}<div class="tagn">${esc(p.name)}</div><div class="role">${p.you ? "YOU · " : ""}${ROLES[i % 3]}</div>
+    ${p.friend ? `<div class="fbadge ${p.here ? "" : "off"}">${p.here ? "FRIEND" : big ? "FRIEND · BOT TONIGHT" : "BOT"}</div>` : ""}
+    ${figure(p.name, p.you || p.friend)}<div class="tagn">${esc(p.name)}</div><div class="role">${p.you ? "YOU · " : p.friend ? "FRIEND · " : ""}${ROLES[i % 3]}</div>
     ${big ? `<div class="meta">Rating ${p.rating}</div>` : ""}</div>`);
   while (cards.length < 3) cards.push(`<button class="pcard open" data-nav data-act="goto" data-id="offers">OPEN SPOT<br>Find a teammate</button>`);
   return cards.join("");
@@ -452,8 +472,27 @@ function inboxScreen() {
         : m.offer ? `<div class="muted">This offer has expired or was answered.</div>` : ""}` : `<div class="empty">Results, offers and your coach's notes land here.</div>`}</section></div>`;
 }
 
+const joining = () => (V.friends || []).filter((f) => f.here).map((f) => f.name);
+function friendsPanel() {
+  const fr = V.friends || [];
+  const rows = fr.map((f) => `<div class="frow2">
+      <div class="fn"><b>${esc(f.name)}</b><span class="muted">${esc(f.rank)} · ${f.games} game${f.games === 1 ? "" : "s"}, ${f.wins} won · ${f.stats?.goals || 0} goals</span></div>
+      <div class="diffs">
+        <button class="diff ${f.here ? "on" : ""}" data-nav data-key="fh-${f.id}" data-act="friendhere" data-id="${f.id}" data-here="1">PLAYING</button>
+        <button class="diff ${f.here ? "" : "on"}" data-nav data-key="fb-${f.id}" data-act="friendhere" data-id="${f.id}" data-here="0">BOT FILLS IN</button>
+      </div>
+      <button class="btn small ghost danger" data-nav data-key="fr-${f.id}" data-act="friendremove" data-id="${f.id}">REMOVE</button></div>`).join("");
+  const add = fr.length < (V.max_friends || 2) ? `<div class="frow2 addf">
+      <input id="frName" data-nav data-key="fr-name" maxlength="24" placeholder="Friend's Rocket League name" value="${esc(friendName)}">
+      <button class="btn small" data-nav data-key="fr-add" data-act="friendadd">ADD FRIEND</button></div>` : "";
+  return `<section class="panel friends" aria-label="Friends"><div class="head"><h2>FRIENDS</h2>
+      <span class="muted">Friends play your career matches with you: they join over LAN or Radmin and take a teammate's spot.
+      Use their exact Rocket League name so their stats count. When they can't play, a bot plays as them.</span></div>
+      ${rows}${add}</section>`;
+}
+
 const squad = () => `<div class="col">
-  <div class="squad">${playerCards(true)}</div>${statsRow()}
+  <div class="squad">${playerCards(true)}</div>${friendsPanel()}${statsRow()}
   <section class="panel diffpanel" aria-label="Difficulty"><h2>DIFFICULTY</h2>${diffButtons(V.difficulty || "realistic", "data-act=\"difficulty\" data-id")}</section>
   ${pathPanel()}
   ${historyBlock()}</div>`;

@@ -34,6 +34,14 @@ A news ticker runs along the bottom. Team badges are generated from the team nam
 
 How: the app runs a hidden (headless) Edge on its pages (`app/ingame.py`, DevTools on 127.0.0.1:47562, its own empty profile). The BakkesMod plugin (`plugin/ingame_ui.h`) connects to it, streams the page's frames into a texture in BakkesMod's ImGui overlay, and sends mouse, keyboard and controller (XInput) input back. Pages talk to the plugin with `window.rlph("show" | "hide" | "freeplay")`; the plugin sends controller buttons to `window.rlphPad`. If it can't be drawn in the game (no Edge, app not reachable), F9 opens the hub as a separate full-screen window over the game instead (`app/overlay.py`).
 
+## Playing with friends
+
+- Add up to two friends on the **Squad** screen, by their exact Rocket League name. They become permanent members of your trio and follow you: your school team, your own bubble team, or the pro org that signs you. Whoever they replace leaves the team.
+- Each friend has their own rating and stats, which move with their recorded games like yours.
+- Before a match, mark each friend **Playing** or **Bot fills in**. The app hosts the match over LAN as usual and adds bots only for teammates who aren't playing. Friends join from Play > LAN (over Radmin if they're not on your network) and pick **Blue**.
+- When the game ends, the recorder's players are matched to your friends by name. You are the first other human. Anyone left over counts as a friend marked Playing.
+- Only the host sees the career hub.
+
 ## Live data (done: `tools/scene/build_scene.py`)
 
 - **Source:** Liquipedia, read through the MediaWiki query API (page text only, 50 pages a request, at least 2.5 s apart, with an identifying User-Agent). The content is CC-BY-SA, so the app credits Liquipedia wherever the data appears.
@@ -76,7 +84,7 @@ How: the app runs a hidden (headless) Edge on its pages (`app/ingame.py`, DevToo
    - standings and points
    - the career hub inside the game (the app's Career page was removed: career lives in the game)
 3. **Moving world:** transfer offers, signing with real teams, other players moving, a news feed and the end-of-season rollover.
-4. **Friends in your career:** friends join your hosted match as your teammates, and their stats count for the team.
+4. **Friends in your career:** done. See *Playing with friends*.
 
 ## Rules
 

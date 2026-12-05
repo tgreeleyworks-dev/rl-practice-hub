@@ -542,9 +542,11 @@ def career_play() -> dict:
     res = S.spawn_v5(lu)
     S.meta["career"] = {"series": spec["series"], "game_no": spec["game_no"], "opponent": spec["opponent"]}
     _career_game.update(series=spec["series"], state="playing", game_no=spec["game_no"],
-                        map=maps.label(spec["map"]), opponent=spec["opponent"])
-    return {"ok": True, "message": f"Game {spec['game_no']} vs {spec['opponent']} on {maps.label(spec['map'])}.",
-            "spawn": res}
+                        map=maps.label(spec["map"]), opponent=spec["opponent"], friends=spec.get("friends", []))
+    msg = f"Game {spec['game_no']} vs {spec['opponent']} on {maps.label(spec['map'])}."
+    if spec.get("friends"):
+        msg += f" {' and '.join(spec['friends'])}: join from Play > LAN and pick Blue."
+    return {"ok": True, "message": msg, "spawn": res}
 
 
 def career_game_over(rec):
@@ -553,19 +555,25 @@ def career_game_over(rec):
     if not sid or rec is None:
         return
     _career_game["series"] = None
-    stats, team_score = None, 0
+    stats, team_score, friend_stats = None, 0, {}
     for pid, info in rec.players.items():
         if info.get("team") == 0:
             team_score += (rec.final.get(pid) or {}).get("score", 0)
-    human = next((pid for pid, info in rec.players.items() if info.get("team") == 0 and not info.get("bot")), None)
-    if human:
-        stats = dict(rec.final.get(human) or {})
-        stats["team_score"] = team_score
+    humans = [pid for pid, info in rec.players.items() if info.get("team") == 0 and not info.get("bot")]
     with career._lock:
         c = career.load()
         if c is None:
             return
-        res = career.game_finished(c, sid, list(rec.score), getattr(rec, "overtime", False), stats)
+        # the host and any friends who joined: matched by their Rocket League names
+        who = career.match_humans(c, [rec.players[h].get("name", "") for h in humans])
+        for h in humans:
+            k = who.get(rec.players[h].get("name", ""))
+            if k == "you" and stats is None:
+                stats = dict(rec.final.get(h) or {})
+                stats["team_score"] = team_score
+            elif k and k != "you":
+                friend_stats[k] = dict(rec.final.get(h) or {})
+        res = career.game_finished(c, sid, list(rec.score), getattr(rec, "overtime", False), stats, friend_stats)
         if res.get("ok"):
             career.save(c)
     _career_game.update(state="finished", result=res, score=list(rec.score))
@@ -609,6 +617,21 @@ def career_action(what: str, body: dict) -> dict:
             if playing:
                 _career_game.update(series=None, state=None)
             return {"ok": True}
+        if what in ("friend_add", "friend_remove", "friend_here"):
+            c = career.load()
+            if c is None:
+                return {"ok": False, "error": "Start a career first."}
+            if _career_game.get("series") and what != "friend_here":
+                return {"ok": False, "error": "Change your roster between games, not during one."}
+            if what == "friend_add":
+                res = career.add_friend(c, str(body.get("name") or ""))
+            elif what == "friend_remove":
+                res = career.remove_friend(c, str(body.get("id") or ""))
+            else:
+                res = career.set_friend_here(c, str(body.get("id") or ""), bool(body.get("here")))
+            if res.get("ok"):
+                career.save(c)
+            return res
         if what in ("switch", "restart"):
             if _career_game.get("series"):
                 return {"ok": False, "error": "Finish or leave the match you're playing first."}

@@ -297,3 +297,16 @@ button.tile:hover { border-color: var(--line2); }
 .ccard.newc { align-items: center; justify-content: center; min-height: 230px; border-style: dashed; color: var(--text); font-size: 22px; cursor: pointer; }
 .ccard.newc .plus { font-size: 54px; line-height: 1; color: var(--cyan); }
 .ccard.newc .muted { font-size: 15px; text-align: center; max-width: 280px; }
+
+/* Friends */
+.panel.friends .head { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+.panel.friends .head .muted { font-size: 14px; }
+.frow2 { display: flex; align-items: center; gap: 18px; padding: 10px 0; border-top: 1px solid var(--line); flex-wrap: wrap; }
+.frow2 .fn { display: flex; flex-direction: column; gap: 2px; min-width: 240px; flex: 1; }
+.frow2 .fn b { font-size: 20px; }
+.frow2 .diffs { margin: 0; }
+.frow2.addf input { flex: 1; max-width: 420px; background: #0B1220; border: 1px solid var(--line2); color: var(--text); border-radius: 6px; padding: 10px 12px; font-size: 16px; font-family: var(--body); }
+.pcard .fbadge { position: absolute; right: 8px; top: 8px; font-size: 10px; letter-spacing: 1px; padding: 2px 6px; border-radius: 3px; background: var(--cyan); color: #06121C; font-weight: 700; }
+.pcard .fbadge.off { background: #33405C; color: #C9D4EA; }
+.joinnote { font-size: 14px; color: var(--muted); }
+.joinnote b { color: var(--cyan); }
