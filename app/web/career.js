@@ -15,7 +15,7 @@ const api = {
 const inGame = () => typeof window.rlph === "function";
 const toPlugin = (m) => { if (inGame()) window.rlph(m); };
 
-const TABS = [["home", "CENTRAL"], ["inbox", "INBOX"], ["offers", "OFFERS"], ["team", "SQUAD"], ["schedule", "CALENDAR"], ["standings", "STANDINGS"], ["scene", "PRO SCENE"]];
+const TABS = [["home", "CENTRAL"], ["inbox", "INBOX"], ["offers", "OFFERS"], ["team", "SQUAD"], ["schedule", "CALENDAR"], ["standings", "STANDINGS"], ["scene", "PRO SCENE"], ["careers", "CAREERS"]];
 const START_CARDS = [
   { key: "hs", k: "THE LONG ROAD", n: "HIGH SCHOOL", p: "Make your school's varsity trio and win your league. Good seasons bring scholarship offers from colleges.",
     li: ["Fictional schools and leagues", "{BOTS}", "Two years, then college or the bubble"], f: "SLOWEST CLIMB · MOST STORY" },
@@ -34,6 +34,7 @@ let busy = false;
 let lastJson = "";
 let dismissed = null;      // result already closed (per game)
 let shownFor = null;       // in the game: result we already brought the hub up for
+let creating = false;      // the new-career screen, opened from Careers (cancel goes back)
 const form = { name: "", region: "NA", team: "", start: "college", difficulty: "realistic" };
 // bot ranks per start and difficulty (career.py _curve_y)
 const BANDS = {
@@ -135,7 +136,7 @@ function confirmBox(title, text, yes) {
 function render() {
   const keep = document.activeElement?.dataset?.key;
   if (!V) return;
-  if (!V.exists) renderNew();
+  if (!V.exists || creating) renderNew();
   else renderCareer();
   renderModal();
   const el = keep && $(`[data-key="${CSS.escape(keep)}"]`);
@@ -146,6 +147,7 @@ function render() {
 
 function renderNew() {
   $("#top").hidden = true;
+  $("#ticker").hidden = true;
   const regions = Object.entries(V.regions || {});
   if (document.activeElement && $("#main").contains(document.activeElement) && document.activeElement.tagName === "INPUT") return;
   $("#main").innerHTML = `<div class="start">
@@ -181,9 +183,12 @@ function renderNew() {
   $("#fGo").onclick = async () => {
     if (!form.name.trim()) { toast("Enter your gamertag first.", true); return $("#fName").focus(); }
     const r = await act("new", { name: form.name, region: form.region, start: form.start, team: form.team, difficulty: form.difficulty });
-    if (r.ok) tab = "home";
+    if (r.ok) { tab = "home"; creating = false; render(); }
   };
-  $("#hints").innerHTML = `<span><b>A</b> Select</span><span><b>◀ ▶</b> Change</span>
+  const cancel = V.exists ? `<button class="btn ghost" data-nav data-key="f-cancel" id="fCancel">CANCEL</button>` : "";
+  if (cancel) { $("#fGo").insertAdjacentHTML("beforebegin", cancel); $("#fCancel").style.marginLeft = "auto"; $("#fGo").style.marginLeft = "0"; }
+  if ($("#fCancel")) $("#fCancel").onclick = () => { creating = false; tab = "careers"; render(); };
+  $("#hints").innerHTML = `<span><b>A</b> Select</span><span><b>◀ ▶</b> Change</span>${V.exists ? "<span><b>B</b> Cancel</span>" : ""}
     <button class="back" data-nav data-key="back-rl" onclick="backToGame()">BACK TO ROCKET LEAGUE</button>`;
 }
 
@@ -213,7 +218,7 @@ function renderCareer() {
   $("#who").innerHTML = `<div class="date"><b>${esc(V.calendar?.date || "")}</b><span>${when}</span></div>
     <button class="adv" data-nav data-key="adv" id="advBtn" ${playing ? "disabled" : ""}>${G("M", "☰")}<span>${V.series ? "MATCH DAY" : V.event ? "ADVANCE" : "DECIDE"}</span></button>`;
   $("#advBtn").onclick = () => topAdvance();
-  const screens = { home: central, inbox: inboxScreen, team: squad, offers: offersScreen, schedule, standings, scene };
+  const screens = { home: central, inbox: inboxScreen, team: squad, offers: offersScreen, schedule, standings, scene, careers: careersScreen };
   $("#main").innerHTML = (screens[tab] || central)();
   wire();
   if (tab === "inbox" && V.unread && !readSent) { readSent = true; api.post("career/read"); }
@@ -256,7 +261,17 @@ function wire() {
       else if (a === "reach") act("reach_out", { id });
       else if (a === "difficulty" && id !== V.difficulty) act("difficulty", { level: id }).then((r) => r.ok && toast("Difficulty changed. It applies from your next game."));
       else if (a === "fill") act("fill").then((r) => r.ok && toast(r.added?.length ? `${r.added.join(" and ")} joined your team.` : "Nobody answered your post yet."));
-      else if (a === "retire") confirmBox("Start a new career?", "This career is deleted for good.", "DELETE CAREER").then((y) => y && act("delete").then(() => { tab = "home"; }));
+      else if (a === "newcareer") { creating = true; Object.assign(form, { name: "", team: "", region: V.player?.region || form.region }); render(); }
+      else if (a === "switch") act("switch", { id }).then((r) => { if (r.ok) { tab = "home"; selOffer = selMail = null; render(); toast("Career loaded."); } });
+      else if (a === "restart") {
+        const c = (V.careers || []).find((x) => x.id === id) || {};
+        confirmBox("Start over?", `${c.name || "This career"} starts again from day one: same name, region, start and difficulty. Everything else is wiped.`, "START OVER")
+          .then((y) => y && act("restart", { id }).then((r) => { if (r.ok) { tab = "home"; selOffer = selMail = null; render(); toast("A fresh start."); } }));
+      } else if (a === "delcareer") {
+        const c = (V.careers || []).find((x) => x.id === id) || {};
+        confirmBox("Delete this career?", `${c.name || "This career"} (${c.tier_name || ""}, ${c.season || ""}) is deleted for good.`, "DELETE CAREER")
+          .then((y) => y && act("delete", { id }).then((r) => { if (r.ok) toast("Career deleted."); }));
+      }
     };
   });
 }
@@ -510,7 +525,28 @@ function historyBlock() {
       <section class="panel"><h2>CAREER HISTORY</h2>${hist.length ? `<table><tr><th>Season</th><th>Event</th><th>Team</th><th class="num">Place</th></tr>
         ${hist.map((h) => `<tr><td>${h.season}</td><td>${esc(h.event)}</td><td>${esc(h.team)}</td><td class="num">${esc(h.place)}</td></tr>`).join("")}</table>` : `<div class="empty">Your story starts now.</div>`}</section>
       <section class="panel"><h2>TITLES</h2>${V.player.titles.length ? V.player.titles.map((x) => `<div class="row" style="background:var(--panel2)"><div class="ic pro">WIN</div><div class="t"><b>${esc(x)}</b></div></div>`).join("") : `<div class="empty">None yet.</div>`}
-        <div style="margin-top:auto"><button class="btn small" data-nav data-key="t-retire" data-act="retire">NEW CAREER</button></div></section>
+        <div style="margin-top:auto"><button class="btn small" data-nav data-key="t-careers" data-act="goto" data-id="careers">CAREERS: NEW, LOAD, START OVER</button></div></section>
+    </div>`;
+}
+
+// every career on this PC: load one, start one over, delete one, or start a new one
+function careersScreen() {
+  const list = V.careers || [];
+  const card = (c) => `<section class="panel ccard ${c.active ? "on" : ""}">
+      <div class="head"><h2>${esc(c.name.toUpperCase())}</h2>${c.active ? `<span class="tag pro">PLAYING</span>` : ""}</div>
+      <div class="cteam">${c.team ? crest(c.team, 34) : ""}<b>${esc(c.team || "No team")}</b></div>
+      <div class="cmeta"><span>${esc(c.tier_name)}</span><span>${esc(c.season)}</span><span>${esc(c.region)}</span><span>${esc(c.difficulty)}</span></div>
+      <div class="cmeta"><span>Series ${esc(c.record)}</span><span>${c.titles} title${c.titles === 1 ? "" : "s"}</span><span class="faint">Played ${esc((c.updated || "").replace("T", " ").slice(0, 16))}</span></div>
+      <div class="actions">
+        ${c.active ? `<button class="btn small" data-nav data-key="c-go-${c.id}" data-act="goto" data-id="home">CONTINUE</button>`
+                   : `<button class="btn small" data-nav data-key="c-load-${c.id}" data-act="switch" data-id="${c.id}">LOAD</button>`}
+        <button class="btn small ghost" data-nav data-key="c-re-${c.id}" data-act="restart" data-id="${c.id}">START OVER</button>
+        <button class="btn small ghost danger" data-nav data-key="c-del-${c.id}" data-act="delcareer" data-id="${c.id}">DELETE</button>
+      </div></section>`;
+  return `<div class="careers">
+      ${list.map(card).join("")}
+      <button class="panel ccard newc" data-nav data-key="c-new" data-act="newcareer"><span class="plus">+</span><b>NEW CAREER</b>
+        <span class="muted">Another player, start or difficulty. Your other careers are kept.</span></button>
     </div>`;
 }
 
@@ -608,13 +644,14 @@ function back() {
     const no = $('[data-key="m-no"]') || $("#mClose");
     return no?.click();
   }
+  if (creating && V?.exists) { creating = false; tab = "careers"; return render(); }
   if (V?.exists && tab !== "home") { tab = "home"; return render(); }
   if (inGame()) { location.href = "/game.html"; return; }    // the in-game front menu
   backToGame();
 }
 
 function cycleTab(d) {
-  if (!V?.exists) return;
+  if (!V?.exists || creating) return;
   const i = TABS.findIndex(([k]) => k === tab);
   tab = TABS[(i + d + TABS.length) % TABS.length][0];
   render();

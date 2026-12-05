@@ -28,6 +28,7 @@ The hub is drawn inside Rocket League. Start the game from the app and a front m
 - **Calendar**.
 - **Standings**.
 - **Pro Scene**.
+- **Careers**: every career on this PC. Load one, start one over (same player, region, start, team name and difficulty, fresh world) or delete one, and start new careers alongside the others. Each career is its own file in `lan-run/career/saves/`; a save from before this moves there on first start.
 
 A news ticker runs along the bottom. Team badges are generated from the team name (`app/web/crest.js`); no real logos.
 
@@ -66,7 +67,7 @@ How: the app runs a hidden (headless) Edge on its pages (`app/ingame.py`, DevToo
 
 1. **Pro scene feed:** done. The builder and daily action exist; the action is not pushed yet.
 2. **First playable season:**
-   - career save files under `lan-run/career/`
+   - career save files under `lan-run/career/saves/`, one per career
    - creating a player
    - the season calendar
    - Open brackets in the real format, with Swiss into double elimination

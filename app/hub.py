@@ -503,8 +503,10 @@ def career_view() -> dict:
         c = career.load()
         if c is None:
             return {"exists": False, "regions": career.REGION_NAMES, "ranks": ranks.all_ranks(), "rl": rl_state(),
-                    "source": "Liquipedia (liquipedia.net/rocketleague), CC-BY-SA 3.0"}
+                    "source": "Liquipedia (liquipedia.net/rocketleague), CC-BY-SA 3.0", "careers": career.careers()}
         v = career.view(c)
+        v["careers"] = career.careers()
+        v["regions"] = career.REGION_NAMES
     v["game"] = dict(_career_game)
     rec = S.recorder
     if rec is not None and _career_game["series"]:
@@ -601,9 +603,19 @@ def career_action(what: str, body: dict) -> dict:
             except ValueError as e:
                 return {"ok": False, "error": str(e)}
             return {"ok": True}
-        if what == "delete":
-            career.delete()
+        if what == "delete":         # a career (id), or the one being played
+            playing = not body.get("id") or body.get("id") == career.active_id()
+            career.delete(body.get("id"))
+            if playing:
+                _career_game.update(series=None, state=None)
             return {"ok": True}
+        if what in ("switch", "restart"):
+            if _career_game.get("series"):
+                return {"ok": False, "error": "Finish or leave the match you're playing first."}
+            res = career.switch(str(body.get("id") or "")) if what == "switch" else career.restart(body.get("id"))
+            if res.get("ok"):
+                _career_game.update(series=None, state=None, result=None)
+            return res
         c = career.load()
         if c is None:
             return {"ok": False, "error": "Start a career first."}
@@ -956,7 +968,7 @@ def idle_exit():
         rl_open = overlay.rl_window() is not None
         if not rl_open and ingame.attached_at and time.time() - ingame.attached_at > 30:
             ingame.stop()                  # the game closed: close the hidden page too
-        in_career = rl_open and (career.SAVE.exists() or ingame.attached_at > 0)
+        in_career = rl_open and (career.has_any() or ingame.attached_at > 0)
         if time.time() - _last_ping > 45 and S.recorder is None and S.mm is None and not busy and not in_career:
             log("window closed - exiting")
             os._exit(0)

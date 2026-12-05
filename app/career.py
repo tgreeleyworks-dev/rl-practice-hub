@@ -14,7 +14,7 @@ Your series are played in your game: each game hosts the event's next map and ad
 three opponents as bots named after the real players, playing at their strength and in their style. Every
 other series is simulated from player ratings. Results move ratings; good results bring offers from real teams.
 
-Save: %LOCALAPPDATA%\\RLBot5\\lan-run\\career\\save.json (one career).
+Saves: %LOCALAPPDATA%\\RLBot5\\lan-run\\career\\saves\\<id>.json, one per career (active.txt names the one being played).
 """
 from __future__ import annotations
 
@@ -37,7 +37,10 @@ import ranks
 APP = Path(__file__).resolve().parent
 RUN = Path(os.environ["LOCALAPPDATA"]) / "RLBot5" / "lan-run"
 DIR = RUN / "career"
-SAVE = DIR / "save.json"
+SAVE = DIR / "save.json"          # before 0.12: the one career (moved into SAVES on first load)
+SAVES = DIR / "saves"              # one file per career: <id>.json
+ACTIVE = DIR / "active.txt"        # the id of the career being played
+INDEX = DIR / "careers.json"       # a summary of each career (the Careers screen reads only this)
 SCENE_CACHE = DIR / "scene.json"
 SCENE_BUNDLED = APP.parent / "scene" / "scene.json"
 
@@ -193,26 +196,13 @@ def win_prob(a: float, b: float) -> float:
 
 # ---------------------------------------------------------------------------------------------- the save
 
-def load() -> dict | None:
-    try:
-        c = json.loads(SAVE.read_text(encoding="utf-8"))
-    except Exception:
-        return None
-    if c.get("v", 1) < 2:     # first test saves: a bubble/pro career without the newer fields
-        team = c["world"]["teams"].get(c["you"]["team"], {})
-        c.update(v=2, tier="pro" if team.get("real") else "bubble", school=None, outreach=[], used_names=[], offers=[])
-        c["you"].setdefault("path", [c["tier"]])
-        c["you"].setdefault("team_name", c["you"]["team"])
-    return c
-
-
-def save(c: dict):
-    DIR.mkdir(parents=True, exist_ok=True)
-    tmp = SAVE.with_suffix(".tmp")
-    tmp.write_text(json.dumps(c, ensure_ascii=False, indent=1), encoding="utf-8")
+def _write(path: Path, text: str):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(text, encoding="utf-8")
     for i in range(20):      # a reader (or antivirus) holding the file blocks the swap for a moment on Windows
         try:
-            os.replace(tmp, SAVE)
+            os.replace(tmp, path)
             return
         except PermissionError:
             if i == 19:
@@ -220,10 +210,164 @@ def save(c: dict):
             time.sleep(0.05)
 
 
-def delete():
+def _new_id() -> str:
+    return datetime.now().strftime("%Y%m%d-%H%M%S") + "-" + hashlib.md5(os.urandom(8)).hexdigest()[:4]
+
+
+def _migrate():
+    """The single save.json of older versions becomes the first career slot."""
+    if SAVE.exists() and not (SAVES.exists() and any(SAVES.glob("*.json"))):
+        cid = _new_id()
+        SAVES.mkdir(parents=True, exist_ok=True)
+        os.replace(SAVE, SAVES / f"{cid}.json")
+        _write(ACTIVE, cid)
+        c = _read(cid)
+        if c:
+            _index_put(cid, c)
+
+
+def active_id() -> str | None:
+    _migrate()
+    try:
+        cid = ACTIVE.read_text(encoding="utf-8").strip()
+    except OSError:
+        return None
+    return cid if cid and (SAVES / f"{cid}.json").exists() else None
+
+
+def has_any() -> bool:
+    _migrate()
+    return SAVES.exists() and any(SAVES.glob("*.json"))
+
+
+def _read(cid: str) -> dict | None:
+    try:
+        return json.loads((SAVES / f"{cid}.json").read_text(encoding="utf-8"))
+    except Exception:
+        return None
+
+
+def _index() -> dict:
+    try:
+        return json.loads(INDEX.read_text(encoding="utf-8"))
+    except Exception:
+        return {}
+
+
+def _summary(c: dict) -> dict:
+    p = c["world"]["players"]["you"]
+    you = c["you"]
+    return {"name": p["name"], "team": you.get("team") or "", "tier": c.get("tier"),
+            "tier_name": TIER_NAMES.get(c.get("tier"), ""), "difficulty": DIFFICULTIES[difficulty(c)][0],
+            "season": (c.get("season") or {}).get("label", ""), "region": you.get("region", ""),
+            "record": f"{you.get('series_won', 0)}-{you.get('series_lost', 0)}",
+            "titles": len(you.get("titles") or []), "created": c.get("created", ""),
+            "updated": datetime.now().isoformat(timespec="seconds")}
+
+
+def _index_put(cid: str, c: dict):
+    idx = _index()
+    idx[cid] = _summary(c)
+    _write(INDEX, json.dumps(idx, ensure_ascii=False, indent=1))
+
+
+def careers() -> list[dict]:
+    """Every career, most recently played first (for the Careers screen)."""
+    _migrate()
+    idx, act = _index(), active_id()
+    out = []
+    for f in (SAVES.glob("*.json") if SAVES.exists() else []):
+        cid = f.stem
+        s = idx.get(cid)
+        if s is None:            # not in the index (an old or copied file): read it once
+            c = _read(cid)
+            if not c:
+                continue
+            _index_put(cid, c)
+            s = _index()[cid]
+        out.append({"id": cid, "active": cid == act, **s})
+    out.sort(key=lambda x: (x.get("updated", ""), x["active"]), reverse=True)
+    return out
+
+
+def switch(cid: str) -> dict:
     with _lock:
-        if SAVE.exists():
-            SAVE.unlink()
+        if not (SAVES / f"{cid}.json").exists():
+            return {"ok": False, "error": "That career isn't there any more."}
+        _write(ACTIVE, cid)
+        return {"ok": True}
+
+
+def restart(cid: str | None = None) -> dict:
+    """Start a career over: same player, region, starting tier, team name and difficulty; a fresh world."""
+    with _lock:
+        cid = cid or active_id()
+        c = _read(cid) if cid else None
+        if not c:
+            return {"ok": False, "error": "That career isn't there any more."}
+        you = c["you"]
+        start = (you.get("path") or [c.get("tier")])[0]
+        new(c["world"]["players"]["you"]["name"], you.get("region"), start if start in STARTS else "bubble",
+            you.get("team_name", ""), difficulty(c), slot=cid)
+        return {"ok": True}
+
+
+def delete(cid: str | None = None):
+    with _lock:
+        cid = cid or active_id()
+        if not cid:
+            return
+        try:
+            (SAVES / f"{cid}.json").unlink()
+        except OSError:
+            pass
+        idx = _index()
+        if idx.pop(cid, None) is not None:
+            _write(INDEX, json.dumps(idx, ensure_ascii=False, indent=1))
+        if active_id() is None:       # it was the active one: carry on with the most recent other career
+            rest = careers()
+            if rest:
+                _write(ACTIVE, rest[0]["id"])
+            else:
+                try:
+                    ACTIVE.unlink()
+                except OSError:
+                    pass
+
+
+def _fix_rosters(c: dict):
+    """A team never has more than three players (a fourth turned a career match into a 4v4)."""
+    p = c["world"]["players"]
+    for tname, t in c["world"]["teams"].items():
+        if len(t["players"]) > 3:
+            keep = (["you"] if "you" in t["players"] else []) + [x for x in t["players"] if x != "you"]
+            for pid in keep[3:]:
+                if p.get(pid, {}).get("team") == tname:
+                    p[pid]["team"] = None
+            t["players"] = keep[:3]
+
+
+def load() -> dict | None:
+    cid = active_id()
+    c = _read(cid) if cid else None
+    if c is None:
+        return None
+    if c.get("v", 1) < 2:     # first test saves: a bubble/pro career without the newer fields
+        team = c["world"]["teams"].get(c["you"]["team"], {})
+        c.update(v=2, tier="pro" if team.get("real") else "bubble", school=None, outreach=[], used_names=[], offers=[])
+        c["you"].setdefault("path", [c["tier"]])
+        c["you"].setdefault("team_name", c["you"]["team"])
+    _fix_rosters(c)
+    return c
+
+
+def save(c: dict, cid: str | None = None):
+    cid = cid or active_id()
+    if not cid:                   # no career slot yet (shouldn't happen: new() makes one)
+        cid = _new_id()
+        _write(ACTIVE, cid)
+    _write(SAVES / f"{cid}.json", json.dumps(c, ensure_ascii=False, indent=1))
+    _index_put(cid, c)
 
 
 def news(c: dict, text: str):
@@ -326,7 +470,9 @@ def team_rating(c: dict, team: str) -> float:
 
 # ---------------------------------------------------------------------------------------------- new career
 
-def new(name: str, region: str, start: str, team_name: str = "", level: str = "realistic") -> dict:
+def new(name: str, region: str, start: str, team_name: str = "", level: str = "realistic",
+        slot: str | None = None) -> dict:
+    """A new career in its own slot (or in `slot`, to start that career over); it becomes the active one."""
     name = (name or "").strip()[:24] or "Rookie"
     team_name = (team_name or "").strip()[:28] or f"Team {name}"
     if region not in SLOTS:
@@ -387,7 +533,9 @@ def new(name: str, region: str, start: str, team_name: str = "", level: str = "r
         _go_bubble(c, [], first=True)
     else:
         _start_school(c, start)
-    save(c)
+    cid = slot or _new_id()
+    _write(ACTIVE, cid)
+    save(c, cid)
     return c
 
 
@@ -1287,8 +1435,8 @@ def next_game(c: dict, bots: list[dict]) -> dict:
     # a different map each game, starting from a stable point in the pool
     start = int(_h(ev["name"] + m["id"]) * len(pool))
     key = pool[(start + len(m["games"])) % len(pool)]
-    blue = [pro_bot(c, pid, bots) for pid in c["world"]["teams"][yours]["players"] if pid != "you"]
-    orange = [pro_bot(c, pid, bots) for pid in c["world"]["teams"][opp]["players"]]
+    blue = [pro_bot(c, pid, bots) for pid in c["world"]["teams"][yours]["players"] if pid != "you"][:2]
+    orange = [pro_bot(c, pid, bots) for pid in c["world"]["teams"][opp]["players"]][:3]
     if None in blue + orange:
         return {"ok": False, "error": "Career mode needs RLBot's bots (Ripple, Nexto, Necto or Kilobyte). Install them on the Setup page."}
     return {"ok": True, "map": key, "game_mode": "Soccar", "human_team": 0, "blue": blue, "orange": orange,

@@ -284,3 +284,16 @@ button.tile:hover { border-color: var(--line2); }
 .diff.on { background: var(--orange); border-color: var(--orange); color: #120800; }
 .difftext { color: var(--muted); font-size: 14px; }
 .panel.diffpanel { display: flex; flex-direction: row; align-items: center; justify-content: flex-start; text-align: left; gap: 22px; flex-wrap: wrap; padding: 18px 24px; }
+
+/* Careers screen */
+.careers { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; align-content: start; overflow: auto; }
+.ccard { gap: 12px; text-align: left; }
+.ccard.on { border: 2px solid var(--cyan); }
+.ccard .cteam { display: flex; align-items: center; gap: 12px; font-size: 18px; }
+.ccard .cmeta { display: flex; flex-wrap: wrap; gap: 6px 16px; color: var(--dim); font-size: 15px; }
+.ccard .actions { margin-top: auto; display: flex; gap: 10px; flex-wrap: wrap; }
+.btn.small.danger { color: #FF8A8A; }
+.ccard .actions .btn.small:first-child { background: var(--orange); color: #120800; }
+.ccard.newc { align-items: center; justify-content: center; min-height: 230px; border-style: dashed; color: var(--text); font-size: 22px; cursor: pointer; }
+.ccard.newc .plus { font-size: 54px; line-height: 1; color: var(--cyan); }
+.ccard.newc .muted { font-size: 15px; text-align: center; max-width: 280px; }
