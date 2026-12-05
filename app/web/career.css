@@ -275,3 +275,12 @@ button.tile:hover { border-color: var(--line2); }
 .btn { border-radius: 3px; }
 .panel { border-radius: 6px; }
 .card { border-radius: 8px; }
+
+/* difficulty picker (new career + Squad) */
+.diffrow { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; }
+.diffs { display: flex; gap: 8px; }
+.diff { border: 1px solid var(--line2); background: var(--panel); color: var(--text); border-radius: 6px; padding: 10px 20px;
+  font-family: var(--display); font-weight: 800; font-size: 18px; letter-spacing: 1.5px; }
+.diff.on { background: var(--orange); border-color: var(--orange); color: #120800; }
+.difftext { color: var(--muted); font-size: 14px; }
+.panel.diffpanel { display: flex; flex-direction: row; align-items: center; justify-content: flex-start; text-align: left; gap: 22px; flex-wrap: wrap; padding: 18px 24px; }

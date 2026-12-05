@@ -596,7 +596,8 @@ def career_action(what: str, body: dict) -> dict:
     with career._lock:
         if what == "new":
             try:
-                career.new(body.get("name"), body.get("region"), body.get("start") or "bubble", body.get("team"))
+                career.new(body.get("name"), body.get("region"), body.get("start") or "bubble", body.get("team"),
+                           body.get("difficulty") or "realistic")
             except ValueError as e:
                 return {"ok": False, "error": str(e)}
             return {"ok": True}
@@ -619,6 +620,8 @@ def career_action(what: str, body: dict) -> dict:
             res = career.quick_fill(c)
         elif what == "read":             # inbox: one message (id) or all
             res = career.mark_read(c, body.get("id"))
+        elif what == "difficulty":
+            res = career.set_difficulty(c, str(body.get("level") or ""))
         elif what == "stop_game":
             _career_game.update(series=None, state=None)
             S.stop()

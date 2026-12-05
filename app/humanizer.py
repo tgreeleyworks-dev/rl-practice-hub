@@ -318,7 +318,7 @@ def kill_with_me(child: subprocess.Popen):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--rank", type=int, default=ranks.MAX)
+    ap.add_argument("--rank", type=float, default=ranks.MAX)
     ap.add_argument("--kickoff-only", action="store_true", help="no human limits, only the speedflip kickoffs")
     ap.add_argument("--no-kickoff", action="store_true")
     ap.add_argument("cmd", nargs=argparse.REMAINDER)
@@ -328,7 +328,7 @@ def main():
         raise SystemExit("usage: humanizer.py --rank N -- <bot command>")
 
     global RANK, KICKOFFS
-    RANK, KICKOFFS = a.rank, not a.no_kickoff
+    RANK, KICKOFFS = ranks.norm(a.rank), not a.no_kickoff
     p = ranks.params(ranks.MAX if a.kickoff_only else a.rank)
     upstream = int(os.environ.get("RLBOT_SERVER_PORT", "23234"))
     lst = socket.socket()
@@ -340,7 +340,7 @@ def main():
     global REAL_AGENT_ID
     REAL_AGENT_ID = os.environ.get("RLBOT_AGENT_ID", "")
     # our variants add /human-rN or /pro-<name>-rN; the bot sees its own id (Ripple picks its model from it)
-    bot_agent_id = re.sub(r"/(human|pro-[A-Za-z0-9]+)-r\d+$", "", REAL_AGENT_ID)
+    bot_agent_id = re.sub(r"/(human|pro-[A-Za-z0-9]+)-r\d+(?:\.\d+)?$", "", REAL_AGENT_ID)
     env = dict(os.environ, RLBOT_SERVER_PORT=str(port), RLBOT_AGENT_ID=bot_agent_id)
     flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
     LOG_DIR.mkdir(parents=True, exist_ok=True)
@@ -382,7 +382,7 @@ def report_crash(code, bot_log):
         tail = [ln for ln in out_lines if ln.strip()][-3:]
     except OSError:
         tail = []
-    parts = re.sub(r"/(human|pro-[A-Za-z0-9]+)-r\d+$", "", REAL_AGENT_ID).split("/")
+    parts = re.sub(r"/(human|pro-[A-Za-z0-9]+)-r\d+(?:\.\d+)?$", "", REAL_AGENT_ID).split("/")
     name = (parts[1] if len(parts) > 1 else parts[0]).replace("_", " ").title()
     entry = {"t": time.time(), "agent": REAL_AGENT_ID, "name": name, "code": code, "tail": tail}
     try:

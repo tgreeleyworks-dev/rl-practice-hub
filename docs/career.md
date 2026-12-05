@@ -49,7 +49,16 @@ How: the app runs a hidden (headless) Edge on its pages (`app/ingame.py`, DevToo
 
 ## Ratings and difficulty
 
-- Team Elo maps to bot difficulty: the existing bots across the app's rank range (`ranks.py`). The top pros use the strongest bot available.
+- A player's rating maps to the rank their bot plays at (`career.bot_rank`), and the career's difficulty picks the ladder:
+
+| Difficulty | High school | College | Bubble | Pros |
+|---|---|---|---|---|
+| Realistic | C3 to GC2 | GC2 to GC3 | low to mid SSL | full strength |
+| Hard | D3 to C2 | C2 to C3 | GC1 to GC2 | GC3 |
+| Normal | P3 to D2 | D2 to D3 | C1 to C2 | C3 |
+| Easy | G3 to P2 | P2 to P3 | D1 to D2 | D3 |
+
+  You pick the difficulty when you create a career and can change it any time on the Squad screen. On Realistic, ranks between GC3 and full strength are fractional (low, mid or high SSL, `ranks.py`): the humanizer's limits scale smoothly down to none.
 - Your own rating moves with your recorded results and the stats from the recorder: goals, saves, shots and boost.
 - **To tune next:** weaker regions are inflated because they rarely play internationally. The fix is to calibrate each region's offset from its results at Majors and Worlds.
 

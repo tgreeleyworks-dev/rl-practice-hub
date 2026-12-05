@@ -18,11 +18,11 @@ const toPlugin = (m) => { if (inGame()) window.rlph(m); };
 const TABS = [["home", "CENTRAL"], ["inbox", "INBOX"], ["offers", "OFFERS"], ["team", "SQUAD"], ["schedule", "CALENDAR"], ["standings", "STANDINGS"], ["scene", "PRO SCENE"]];
 const START_CARDS = [
   { key: "hs", k: "THE LONG ROAD", n: "HIGH SCHOOL", p: "Make your school's varsity trio and win your league. Good seasons bring scholarship offers from colleges.",
-    li: ["Fictional schools and leagues", "Bots start around Gold to Platinum", "Two years, then college or the bubble"], f: "SLOWEST CLIMB · MOST STORY" },
+    li: ["Fictional schools and leagues", "{BOTS}", "Two years, then college or the bubble"], f: "SLOWEST CLIMB · MOST STORY" },
   { key: "college", k: "ON SCHOLARSHIP", n: "COLLEGE", p: "Play a collegiate conference season. Stand out and bubble players start messaging you to team up.",
-    li: ["Fictional universities and conferences", "Bots start around Diamond to Champion", "Reach out to bubble players any time"], f: "BALANCED" },
+    li: ["Fictional universities and conferences", "{BOTS}", "Reach out to bubble players any time"], f: "BALANCED" },
   { key: "bubble", k: "STRAIGHT INTO IT", n: "THE BUBBLE", p: "No school, no team. Message real amateur players to build a trio, then grind the RLCS Opens until a pro org calls.",
-    li: ["Real Open qualifiers and real amateur teams", "Bots start around Champion to Grand Champ", "Pro offers come from your results"], f: "FASTEST · HARDEST" },
+    li: ["Real Open qualifiers and real amateur teams", "{BOTS}", "Pro offers come from your results"], f: "FASTEST · HARDEST" },
 ];
 
 let V = null;              // the career view
@@ -34,7 +34,24 @@ let busy = false;
 let lastJson = "";
 let dismissed = null;      // result already closed (per game)
 let shownFor = null;       // in the game: result we already brought the hub up for
-const form = { name: "", region: "NA", team: "", start: "college" };
+const form = { name: "", region: "NA", team: "", start: "college", difficulty: "realistic" };
+// bot ranks per start and difficulty (career.py _curve_y)
+const BANDS = {
+  realistic: { hs: "Champion III to GC2", college: "GC2 to GC3", bubble: "low to mid SSL" },
+  hard: { hs: "Diamond III to Champion II", college: "Champion II to III", bubble: "GC1 to GC2" },
+  normal: { hs: "Platinum III to Diamond II", college: "Diamond II to III", bubble: "Champion I to II" },
+  easy: { hs: "Gold III to Platinum II", college: "Platinum II to III", bubble: "Diamond I to II" },
+};
+// same as career.py DIFFICULTIES (the new-career screen has no career data yet)
+const DIFFS = [
+  { key: "realistic", name: "REALISTIC", text: "High school C3-GC2, college GC2-GC3, bubble low-mid SSL, pros at full strength." },
+  { key: "hard", name: "HARD", text: "High school D3-C2, college C2-C3, bubble GC1-GC2, pros GC3." },
+  { key: "normal", name: "NORMAL", text: "High school P3-D2, college D2-D3, bubble C1-C2, pros C3." },
+  { key: "easy", name: "EASY", text: "High school G3-P2, college P2-P3, bubble D1-D2, pros D3." },
+];
+const diffButtons = (cur, attr) => `<div class="diffs">${DIFFS.map((d) => `<button class="diff ${d.key === cur ? "on" : ""}" data-nav
+  data-key="diff-${d.key}" ${attr}="${d.key}">${d.name}</button>`).join("")}</div>
+  <div class="difftext">${esc((DIFFS.find((d) => d.key === cur) || DIFFS[0]).text)}</div>`;
 
 // ------------------------------------------------------------------ data
 async function load(force) {
@@ -147,10 +164,11 @@ function renderNew() {
       <button class="card ${form.start === c.key ? "on" : ""}" data-nav data-key="start-${c.key}" data-start="${c.key}">
         <div class="k">${form.start === c.key ? "SELECTED · " : ""}${c.k}</div>
         <div class="n">${c.n}</div><p>${c.p}</p>
-        <ul>${c.li.map((x) => `<li>${x}</li>`).join("")}</ul>
+        <ul>${c.li.map((x) => `<li>${x === "{BOTS}" ? `Bots play at ${BANDS[form.difficulty][c.key]}` : x}</li>`).join("")}</ul>
         <div class="f">${c.f}</div>
       </button>`).join("")}
     </div>
+    <div class="diffrow"><div class="label">DIFFICULTY</div>${diffButtons(form.difficulty, "data-diff")}</div>
     <div style="display:flex;align-items:center;gap:20px">
       <span class="credit">Pro teams and players: Liquipedia (CC-BY-SA). Schools are fictional.</span>
       <button class="btn big" style="margin-left:auto" data-nav data-key="f-go" id="fGo">START CAREER</button>
@@ -159,9 +177,10 @@ function renderNew() {
   $("#fTeam").oninput = (e) => { form.team = e.target.value; };
   $("#fRegion").onchange = (e) => { form.region = e.target.value; };
   $$("[data-start]").forEach((b) => (b.onclick = () => { form.start = b.dataset.start; renderNew(); $(`[data-key="start-${form.start}"]`).focus(); }));
+  $$("[data-diff]").forEach((b) => (b.onclick = () => { form.difficulty = b.dataset.diff; renderNew(); $(`[data-key="diff-${form.difficulty}"]`).focus(); }));
   $("#fGo").onclick = async () => {
     if (!form.name.trim()) { toast("Enter your gamertag first.", true); return $("#fName").focus(); }
-    const r = await act("new", { name: form.name, region: form.region, start: form.start, team: form.team });
+    const r = await act("new", { name: form.name, region: form.region, start: form.start, team: form.team, difficulty: form.difficulty });
     if (r.ok) tab = "home";
   };
   $("#hints").innerHTML = `<span><b>A</b> Select</span><span><b>◀ ▶</b> Change</span>
@@ -235,6 +254,7 @@ function wire() {
       else if (a === "accept") act("offer", { id, accept: true }).then((r) => { if (r.ok) { selOffer = null; tab = "home"; render(); toast("Done. Welcome to your new team."); } });
       else if (a === "decline") act("offer", { id, accept: false }).then(() => { selOffer = null; });
       else if (a === "reach") act("reach_out", { id });
+      else if (a === "difficulty" && id !== V.difficulty) act("difficulty", { level: id }).then((r) => r.ok && toast("Difficulty changed. It applies from your next game."));
       else if (a === "fill") act("fill").then((r) => r.ok && toast(r.added?.length ? `${r.added.join(" and ")} joined your team.` : "Nobody answered your post yet."));
       else if (a === "retire") confirmBox("Start a new career?", "This career is deleted for good.", "DELETE CAREER").then((y) => y && act("delete").then(() => { tab = "home"; }));
     };
@@ -418,7 +438,9 @@ function inboxScreen() {
 }
 
 const squad = () => `<div class="col">
-  <div class="squad">${playerCards(true)}</div>${statsRow()}${pathPanel()}
+  <div class="squad">${playerCards(true)}</div>${statsRow()}
+  <section class="panel diffpanel" aria-label="Difficulty"><h2>DIFFICULTY</h2>${diffButtons(V.difficulty || "realistic", "data-act=\"difficulty\" data-id")}</section>
+  ${pathPanel()}
   ${historyBlock()}</div>`;
 
 function offersScreen() {

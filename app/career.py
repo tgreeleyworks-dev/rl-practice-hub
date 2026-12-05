@@ -134,6 +134,59 @@ def rating_for_rank(rank: int) -> float:
     return 1950 - (ranks.MAX - int(rank)) * 120
 
 
+# How hard the bots play. Realistic puts each tier where it really is: high school C3-GC2, college GC2-GC3,
+# the bubble low to mid SSL, pros at full strength. The easier modes keep the same ladder (each tier a step
+# above the one before), one rank group lower each time.
+DIFFICULTIES = {"realistic": ("Realistic", 0), "hard": ("Hard", 3), "normal": ("Normal", 6), "easy": ("Easy", 9)}
+DIFFICULTY_TEXT = {
+    "realistic": "High school C3-GC2, college GC2-GC3, bubble low-mid SSL, pros at full strength.",
+    "hard": "High school D3-C2, college C2-C3, bubble GC1-GC2, pros GC3.",
+    "normal": "High school P3-D2, college D2-D3, bubble C1-C2, pros C3.",
+    "easy": "High school G3-P2, college P2-P3, bubble D1-D2, pros D3.",
+}
+# career rating (the world's Elo-style number) -> bot rank; straight lines between the points.
+# School ratings run ~270-840, college ~750-1300, the bubble ~1260-1550, pros ~1600-2150.
+CURVE_X = [270, 750, 1230, 1300, 1550, 1750]
+
+
+def _curve_y(level: str) -> list[float]:
+    if level == "realistic":
+        return [18.0, 20.0, 21.0, 21.3, 21.6, 22.0]       # SSL band: fractional ranks between GC3 and full strength
+    a = 18 - DIFFICULTIES[level][1]
+    return [a, a + 2, a + 3, a + 4, a + 5, a + 6]
+
+
+def difficulty(c: dict) -> str:
+    d = c.get("difficulty")
+    return d if d in DIFFICULTIES else "realistic"
+
+
+def bot_rank(c: dict, rating: float) -> float:
+    """The rank a bot plays at for a player of this rating, on the career's difficulty (fractional above GC3)."""
+    pts = list(zip(CURVE_X, _curve_y(difficulty(c))))
+    if rating <= pts[0][0]:     # below the curve: keep the first segment's slope
+        (x0, y0), (x1, y1) = pts[0], pts[1]
+        r = y0 + (rating - x0) * (y1 - y0) / (x1 - x0)
+    elif rating >= pts[-1][0]:
+        r = pts[-1][1]
+    else:
+        for (x0, y0), (x1, y1) in zip(pts, pts[1:]):
+            if x0 <= rating <= x1:
+                r = y0 + (rating - x0) * (y1 - y0) / (x1 - x0)
+                break
+    if difficulty(c) != "realistic" and r > 21:
+        r = round(r)            # fractional (SSL band) ranks only on Realistic
+    return ranks.norm(r)
+
+
+def set_difficulty(c: dict, key: str) -> dict:
+    if key not in DIFFICULTIES:
+        return {"ok": False, "error": "Unknown difficulty."}
+    c["difficulty"] = key
+    news(c, f"Difficulty set to {DIFFICULTIES[key][0]}.")
+    return {"ok": True}
+
+
 def win_prob(a: float, b: float) -> float:
     return 1 / (1 + 10 ** ((b - a) / 400))
 
@@ -273,7 +326,7 @@ def team_rating(c: dict, team: str) -> float:
 
 # ---------------------------------------------------------------------------------------------- new career
 
-def new(name: str, region: str, start: str, team_name: str = "") -> dict:
+def new(name: str, region: str, start: str, team_name: str = "", level: str = "realistic") -> dict:
     name = (name or "").strip()[:24] or "Rookie"
     team_name = (team_name or "").strip()[:28] or f"Team {name}"
     if region not in SLOTS:
@@ -319,6 +372,7 @@ def new(name: str, region: str, start: str, team_name: str = "") -> dict:
     world_players["you"] = you
     c = {
         "v": 2, "created": datetime.now().isoformat(timespec="seconds"), "day": 1, "tier": start,
+        "difficulty": level if level in DIFFICULTIES else "realistic",
         "scene_generated": sc.get("generated"), "source": sc.get("source"),
         "you": {"team": None, "team_name": team_name, "region": region, "games": 0, "wins": 0, "series_won": 0,
                 "series_lost": 0,
@@ -1045,7 +1099,7 @@ def outreach_candidates(c: dict, n: int = 12) -> list[dict]:
     you = p["you"]
     asked = {o["pid"] for o in c.get("outreach", [])}
     fa = sorted(_free_agents(c, c["you"]["region"]), key=lambda f: abs(p[f]["rating"] - you["rating"]))
-    return [{"id": f, "name": p[f]["name"], "rating": round(p[f]["rating"]), "rank": ranks.name(rank_for(p[f]["rating"])),
+    return [{"id": f, "name": p[f]["name"], "rating": round(p[f]["rating"]), "rank": ranks.name(bot_rank(c, p[f]["rating"])),
              "flag": p[f].get("flag", ""), "asked": f in asked} for f in fa[:n]]
 
 
@@ -1214,7 +1268,7 @@ def pro_bot(c: dict, pid: str, bots: list[dict]) -> dict | None:
     fits = [n for n in names if PRO_BOTS[n] == style] or names
     pick = fits[int(_h("bot:" + pid) * len(fits)) % len(fits)]
     b = installed[pick]
-    rank = rank_for(p["rating"])
+    rank = bot_rank(c, p["rating"])
     return {"path": b["path"], "rank": rank, "style": "native" if pick == "Kilobyte" else "human",
             "display": p["name"], "name": p["name"], "bot": pick}
 
@@ -1304,7 +1358,7 @@ def _team_view(c: dict, name: str) -> dict:
     p = c["world"]["players"]
     return {"name": name, "region": t["region"], "rating": round(team_rating(c, name)),
             "players": [{"id": x, "name": p[x]["name"], "rating": round(p[x]["rating"]), "you": x == "you",
-                         "rank": ranks.short(rank_for(p[x]["rating"]))} for x in t["players"]]}
+                         "rank": ranks.short(bot_rank(c, p[x]["rating"]))} for x in t["players"]]}
 
 
 def _path(c: dict) -> list[dict]:
@@ -1413,8 +1467,10 @@ def view(c: dict) -> dict:
     return {
         "exists": True,
         "tier": c["tier"], "tier_name": TIER_NAMES[c["tier"]], "path": _path(c), "interest": _interest(c),
+        "difficulty": difficulty(c),
+        "difficulties": [{"key": k, "name": v[0], "text": DIFFICULTY_TEXT[k]} for k, v in DIFFICULTIES.items()],
         "school": {k: sch[k] for k in ("name", "league", "year", "split", "years", "tier")} if sch else None,
-        "player": {"name": p["you"]["name"], "rating": round(p["you"]["rating"]), "rank": ranks.name(rank_for(p["you"]["rating"])),
+        "player": {"name": p["you"]["name"], "rating": round(p["you"]["rating"]), "rank": ranks.name(bot_rank(c, p["you"]["rating"])),
                    "region": region, "region_name": REGION_NAMES[region], **{k: you[k] for k in
                    ("games", "wins", "series_won", "series_lost", "stats", "titles")}},
         "team": _team_view(c, you["team"]),

@@ -57,7 +57,7 @@ def variant(path: str, rank: int, style: str, display: str | None = None) -> str
     """display: the name the car gets in game (career mode names bots after the pros they play)."""
     src = Path(path)
     text = src.read_text(encoding="utf-8")
-    rank = max(1, min(ranks.MAX, int(rank)))
+    rank = ranks.norm(rank)              # whole ranks, or fractional between GC3 and SSL
     base_name = _get(text, "name") or src.stem
     base_name = re.sub(r"\[.*?\]$", "", base_name).strip()
 
@@ -73,7 +73,7 @@ def variant(path: str, rank: int, style: str, display: str | None = None) -> str
     agent = _get(text, "agent_id") or base_name
     hz = f"{pythonw()} {short_path(APP / 'humanizer.py')} --rank {rank}"
     if is_kilobyte(text):   # Kilobyte has its own rank model: the wrapper only adds speedflip kickoffs
-        bot_args = re.sub(r"\s--skill=\d+|\s--no-ui", "", bot_args) + f" --skill={rank} --no-ui"
+        bot_args = re.sub(r"\s--skill=\d+|\s--no-ui", "", bot_args) + f" --skill={round(rank)} --no-ui"
         text = _set(text, "run_command", f"{hz} --kickoff-only -- {bot_args}")
         text = _set(text, "name", "Kilobyte" if rank >= ranks.MAX else f"Kilobyte [{ranks.short(rank)}]")
         out = src.with_name(f"lan-r{rank}.toml")
@@ -96,7 +96,7 @@ def _named(src: Path, text: str, rank: int, style: str, display: str) -> str:
     agent = _get(text, "agent_id") or src.stem
     hz = f"{pythonw()} {short_path(APP / 'humanizer.py')} --rank {rank}"
     if is_kilobyte(text):
-        bot_args = re.sub(r"\s--skill=\d+|\s--no-ui", "", bot_args) + f" --skill={rank} --no-ui"
+        bot_args = re.sub(r"\s--skill=\d+|\s--no-ui", "", bot_args) + f" --skill={round(rank)} --no-ui"
         text = _set(text, "run_command", f"{hz} --kickoff-only -- {bot_args}")
     elif style == "full":
         text = _set(text, "run_command", f"{hz} --kickoff-only -- {bot_args}")
