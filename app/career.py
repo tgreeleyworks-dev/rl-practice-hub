@@ -62,10 +62,10 @@ DEFAULT_POOL = ["DFHStadium", "Mannfield", "ChampionsField", "UrbanCentral", "Be
 PRO_BOTS = {
     "Ripple v1.1": "balanced",     # trained on SSL/RLCS replays: the most human
     "Nexto": "aggressive",
-    "Necto": "aggressive",
     "Kilobyte": "positional",
-    "SeerV6 32400": "positional",
 }
+# Not Necto or Seer: at full strength they play around Champ to GC, so as a GC or better player they were
+# far slower than the Nexto and Ripple bots at the same rank (a GC2 Necto drove at ~1100 uu/s vs ~1520).
 _lock = threading.RLock()
 
 
@@ -1602,7 +1602,7 @@ def next_game(c: dict, bots: list[dict]) -> dict:
     blue = [pro_bot(c, pid, bots) for pid in mates if pid not in here]
     orange = [pro_bot(c, pid, bots) for pid in c["world"]["teams"][opp]["players"]][:3]
     if None in blue + orange:
-        return {"ok": False, "error": "Career mode needs RLBot's bots (Ripple, Nexto, Necto or Kilobyte). Install them on the Setup page."}
+        return {"ok": False, "error": "Career mode needs RLBot's bots (Ripple, Nexto or Kilobyte). Install them on the Setup page."}
     return {"ok": True, "map": key, "game_mode": "Soccar", "human_team": 0, "blue": blue, "orange": orange,
             "series": m["id"], "game_no": len(m["games"]) + 1, "opponent": opp,
             "friends": [c["world"]["players"][f]["name"] for f in mates if f in here]}
